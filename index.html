@@ -624,6 +624,12 @@
           <button id="flowBpOcrConfirm" class="button button-primary button-wide" type="button" disabled>Confirm BP &amp; populate Vitals</button>
           <details><summary>View extracted BP text</summary><pre id="flowBpOcrRaw" class="flow-ocr-raw">No OCR text yet.</pre></details>
         </div>
+        <div class="panel flow-ocr-diagnostics">
+          <strong>OCR engine check</strong>
+          <p>Test the recognition engine with a generated image. No personal image or health data is used or uploaded.</p>
+          <button id="flowOcrSelfTest" type="button" class="button button-ghost button-wide">Test OCR engine</button>
+          <p id="flowOcrSelfTestStatus" class="import-status" role="status" aria-live="polite">Not checked on this device.</p>
+        </div>
         <p class="medical-note">OCR values are suggestions only, and screenshots remain on your phone. Confirmation highlights the relevant Vitals fields; <strong>Save vitals</strong> is still required to record them. No scales or BP values are copied automatically from OCR.</p>
       </section>
 
