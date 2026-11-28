@@ -24,6 +24,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Bundle OCR engine for reliable same-origin scanning
+        shell: bash
+        run: |
+          set -euo pipefail
+          OCR_BUILD="${RUNNER_TEMP}/vantage-ocr-build"
+          npm install --prefix "$OCR_BUILD" --no-audit --no-fund --no-package-lock tesseract.js@7.0.0 tesseract.js-core@7.0.0
+          mkdir -p ocr-assets/core ocr-assets/lang
+          cp "$OCR_BUILD/node_modules/tesseract.js/dist/tesseract.min.js" ocr-assets/tesseract.min.js
+          cp "$OCR_BUILD/node_modules/tesseract.js/dist/worker.min.js" ocr-assets/worker.min.js
+          find "$OCR_BUILD/node_modules/tesseract.js-core" -maxdepth 1 -type f \
+            \( -name '*.wasm' -o -name '*.wasm.js' \) -exec cp {} ocr-assets/core/ \;
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://tessdata.projectnaptha.com/4.0.0_fast/eng.traineddata.gz" \
+            --output ocr-assets/lang/eng.traineddata.gz
+          test -s ocr-assets/tesseract.min.js
+          test -s ocr-assets/worker.min.js
+          test -s ocr-assets/lang/eng.traineddata.gz
+          test "$(find ocr-assets/core -maxdepth 1 -name '*.wasm.js' | wc -l)" -ge 4
+          echo "OCR assets prepared:"
+          du -sh ocr-assets
+          ls -lh ocr-assets/lang/eng.traineddata.gz
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
