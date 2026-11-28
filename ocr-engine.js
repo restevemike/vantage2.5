@@ -1,32 +1,62 @@
 import { assessOcrPromotion, timeRangeMinutes } from './evidence-integrity.js';
-const TESSERACT_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
+// OCR engine is deployed with VANTAGE rather than downloaded on every scan.
+// The trained model remains on-device during recognition; scans are never sent to Supabase.
+const OCR_BASE = new URL("./ocr-assets/", import.meta.url);
+const OCR_SCRIPT = new URL("tesseract.min.js", OCR_BASE).href;
+const OCR_WORKER = new URL("worker.min.js", OCR_BASE).href;
+const OCR_CORE = new URL("core/", OCR_BASE).href;
+const OCR_LANG = new URL("lang", OCR_BASE).href;
 let loaderPromise = null;
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[data-vantage-ocr="${src}"]`);
-    if (existing) {
-      if (window.Tesseract) return resolve(window.Tesseract);
-      existing.addEventListener('load', () => resolve(window.Tesseract), { once: true });
-      existing.addEventListener('error', () => reject(new Error('OCR library failed to load. Check the network connection.')), { once: true });
-      return;
-    }
+    if (window.Tesseract?.createWorker) { resolve(window.Tesseract); return; }
+    const existing = document.querySelector('script[data-vantage-ocr-engine="local"]');
+    if (existing) existing.remove();
     const script = document.createElement('script');
     script.src = src;
     script.async = true;
-    script.dataset.vantageOcr = src;
-    script.onload = () => resolve(window.Tesseract);
-    script.onerror = () => reject(new Error('OCR library failed to load. Check the network connection.'));
+    script.dataset.vantageOcrEngine = 'local';
+    script.onload = () => {
+      if (window.Tesseract?.createWorker) resolve(window.Tesseract);
+      else {
+        script.remove();
+        reject(new Error('Local OCR script loaded but did not initialise.'));
+      }
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Local OCR library unavailable. Connect to the internet, reopen VANTAGE and retry.'));
+    };
     document.head.appendChild(script);
   });
 }
 
 async function getTesseract() {
   if (window.Tesseract?.createWorker) return window.Tesseract;
-  loaderPromise ||= loadScript(TESSERACT_CDN);
-  const api = await loaderPromise;
-  if (!api?.createWorker) throw new Error('OCR engine loaded but did not initialise correctly.');
-  return api;
+  if (!loaderPromise) loaderPromise = loadScript(OCR_SCRIPT).catch(error => {
+    loaderPromise = null; // Allow a genuine retry after a temporary network failure.
+    throw error;
+  });
+  return loaderPromise;
+}
+
+export async function testLocalOcrEngine({onProgress = () => {}} = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 540; canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,540,160);
+  ctx.fillStyle = '#111111';
+  ctx.font = 'bold 88px Arial';
+  ctx.fillText('123 78', 55,112);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Could not prepare the OCR diagnostic image.');
+  const result = await runExperimentalOcr(blob,{onProgress});
+  const digits = (result.text||'').replace(/[^0-9]/g,'');
+  if (!digits.includes('123') || !digits.includes('78')) {
+    throw new Error('The OCR engine started but misread the sample image: '+JSON.stringify((result.text||'').trim()));
+  }
+  return {ok:true, text:result.text.trim()};
 }
 
 async function imageBitmapFromBlob(blob) {
@@ -73,9 +103,24 @@ export async function runExperimentalOcr(blob, { onProgress = () => {}, deviceMo
   const prepared = await preprocessImage(blob);
   const Tesseract = await getTesseract();
   onProgress({status:'Loading English OCR model',progress:0.05});
-  const worker = await Tesseract.createWorker('eng',1,{
-    logger: message => onProgress({status:String(message.status||'Reading image'),progress:Number(message.progress||0)})
+  let watchdog;
+  const loading = Tesseract.createWorker('eng', 1, {
+    workerPath: OCR_WORKER,
+    corePath: OCR_CORE,
+    langPath: OCR_LANG,
+    workerBlobURL: false,
+    logger: message => onProgress({status:String(message.status||'Reading image'),progress:Number(message.progress||0)}),
+    errorHandler: error => onProgress({status:'OCR worker problem: '+String(error?.message||error),progress:0.05})
   });
+  let worker;
+  try {
+    worker = await Promise.race([
+      loading,
+      new Promise((_, reject) => { watchdog = setTimeout(() =>
+        reject(new Error('OCR engine timed out while loading its local recognition model. Check the connection and reopen VANTAGE.')), 65000);
+      })
+    ]);
+  } finally { if (watchdog) clearTimeout(watchdog); }
   try {
     await worker.setParameters({preserve_interword_spaces:'1'});
     if(!deviceMode) {
