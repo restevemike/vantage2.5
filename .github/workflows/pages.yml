@@ -46,6 +46,15 @@ jobs:
           du -sh ocr-assets
           ls -lh ocr-assets/lang/eng.traineddata.gz
 
+      - name: Smoke test OCR in real Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright-core
+          command -v google-chrome >/dev/null
+          node tests/ocr-browser-smoke.mjs
+          rm -rf node_modules
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
