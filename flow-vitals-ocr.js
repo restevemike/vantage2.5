@@ -1,4 +1,4 @@
-import { runExperimentalOcr } from "./ocr-engine.js?v=1.6.1";
+import { runExperimentalOcr, testLocalOcrEngine } from "./ocr-engine.js?v=1.6.1";
 import { parseVitalsScreenText } from "./flow-vitals-parser.js?v=1.6.4";
 
 const $ = selector => document.querySelector(selector);
@@ -178,6 +178,20 @@ function init(){
     if(key==="Weight")$("#flowOpenWeight")?.addEventListener("click",()=>setTimeout(()=>$(cfg.section)?.scrollIntoView({behavior:"smooth",block:"start"}),150));
     if(key==="Bp")$("#flowOpenBp")?.addEventListener("click",()=>setTimeout(()=>$(cfg.section)?.scrollIntoView({behavior:"smooth",block:"start"}),150));
   }
+  $("#flowOcrSelfTest")?.addEventListener("click", async () => {
+    const button=$("#flowOcrSelfTest"),status=$("#flowOcrSelfTestStatus");
+    button.disabled=true;
+    status.textContent="Loading OCR diagnostics…";
+    try {
+      const result=await testLocalOcrEngine({onProgress:message=>{
+        status.textContent=String(message.status||"Testing") + " " + Math.round(Number(message.progress||0)*100) + "%";
+      }});
+      status.textContent="OCR engine passed on this device: "+result.text.replace(/\\s+/g," ").slice(0,90);
+    } catch(error){
+      status.textContent="OCR engine failed: "+String(error?.message||error)+
+        ". Keep this message for troubleshooting; existing vitals are unaffected.";
+    } finally {button.disabled=false;}
+  });
   $("#vitalsForm")?.elements.namedItem("date")?.addEventListener("change",clearHighlights);
   window.addEventListener("vantage-vitals-saved",()=>{
     for(const tag of badges.values())tag.textContent=tag.textContent.replace("not saved yet","saved");
