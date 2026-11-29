@@ -11,6 +11,39 @@ const field = (text, label, min, max) => {
   return inRange(number((after || before)?.[1]), min, max);
 };
 const round = (value, places = 1) => Math.round(value * 10 ** places) / 10 ** places;
+
+// Cuffs describe pulse in several ways: PUL, PULSE, BPM, PR, HR, /min or a heart symbol.
+// Prefer explicit labels; never silently substitute NOOP resting HR.
+function cuffPulse(text) {
+  const lines = String(text || "").split(/\n/).map(line => line.trim()).filter(Boolean);
+  const tag = /(?:\b(?:pul(?:se)?|bpm|pr|heart\s*rate|hr)\b|\/\s*min\b|[♥❤♡])/i;
+  const labelledNumber = String.raw`\b(\d{2,3})\b`;
+  const after = new RegExp("(?:(?:\\\\b(?:pul(?:se)?|bpm|pr|heart\\\\s*rate|hr)\\\\b|/\\\\s*min\\\\b|[♥❤♡])(?:\\\\s*[/:-]?\\\\s*(?:bpm|/\\\\s*min))?)[^\\\\d\\\\n]{0,12}" + labelledNumber, "i");
+  const before = new RegExp(labelledNumber + "[^\\\\d\\\\n]{0,12}(?:\\\\b(?:bpm|pul(?:se)?|pr|hr)\\\\b|/\\\\s*min\\\\b|[♥❤♡])", "i");
+  for (let i=0;i<lines.length;i++) {
+    const line=lines[i];
+    const match=line.match(after) || line.match(before);
+    const candidate=match ? inRange(number(match[1]),20,220) : null;
+    if(candidate!=null)return {value:candidate,source:"label"};
+  }
+  // OCR often recognises "PUL /min" and its large digits on different rows.
+  for (let i=0;i<lines.length;i++) {
+    const line=lines[i];
+    if(!tag.test(line))continue;
+    const localDigits=[...line.matchAll(/\b(\d{2,3})\b/g)].map(m=>Number(m[1]));
+    // Avoid borrowing the nearby SYS/DIA value on a mixed-label row.
+    if(localDigits.length===0) {
+      for (const neighbour of [lines[i+1],lines[i+2],lines[i-1]]) {
+        if(!neighbour || tag.test(neighbour) || /\b(?:sys|systolic|dia|diastolic)\b/i.test(neighbour))continue;
+        if(!/^\s*\d{2,3}\s*$/.test(neighbour))continue;
+        const candidate=inRange(number(neighbour),20,220);
+        if(candidate!=null)return {value:candidate,source:"adjacent-line"};
+      }
+    }
+  }
+  return null;
+}
+
 export function parseVitalsScreenText(input, kind = "scales") {
   const text = String(input || "").replace(/[\u2013\u2014]/g, "-").replace(/[\t ]+/g, " ");
   const values = {};
@@ -51,7 +84,8 @@ export function parseVitalsScreenText(input, kind = "scales") {
     // BP displays can show a SYS/DIA/PUL header and a separate column of values.
     const flattened = text.replace(/\s+/g," ");
     const header = flattened.match(/\bSYS(?:TOLIC)?\b[\s:/-]*\bDIA(?:STOLIC)?\b(?:[\s:/-]*\bPUL(?:SE)?\b)?/i);
-    let reviewedPulse = pulse;
+    const explicitPulse = cuffPulse(text);
+    let reviewedPulse = explicitPulse?.value ?? pulse;
     if (header) {
       const nums = [...flattened.slice(header.index+header[0].length).matchAll(/\b(\d{2,3})\b/g)].slice(0,3).map(m=>Number(m[1]));
       if(nums.length>=2 && nums[0]>=50 && nums[0]<=260 && nums[1]>=30 && nums[1]<=180 && nums[0]>nums[1]){
@@ -66,6 +100,19 @@ export function parseVitalsScreenText(input, kind = "scales") {
         systolic=nums[0];diastolic=nums[1];
         if(nums[2]>=20&&nums[2]<=220)reviewedPulse=nums[2];
         warnings.push("Labels missing: BP numbers guessed by order. Verify before applying.");
+      }
+    }
+    // If SYS and DIA are already identified, a third solitary measurement can
+    // be offered as an uncertain pulse suggestion when there are exactly three
+    // measurement-sized tokens in the whole OCR text (no dates/times or extras).
+    if(reviewedPulse==null && systolic!=null && diastolic!=null) {
+      const tokens=[...flattened.matchAll(/\b(\d{2,3})\b/g)].map(m=>Number(m[1]));
+      if(tokens.length===3 && tokens[0]===systolic && tokens[1]===diastolic) {
+        const third=inRange(tokens[2],20,220);
+        if(third!=null && third!==systolic && third!==diastolic) {
+          reviewedPulse=third;
+          warnings.push("Pulse is inferred from the third number; visually verify it before confirming.");
+        }
       }
     }
     if (systolic != null && diastolic != null && systolic > diastolic) {
