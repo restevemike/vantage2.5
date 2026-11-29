@@ -20,7 +20,7 @@ import { builtInExerciseLibrary, exerciseCatalogueSummary } from './exercise-cat
 import { DEFAULT_FEATURE_FLAGS, PROGRAM_PRESETS, HDM_EXTENDED_META, HDM_EXTENDED_SCHEDULE, hdmTransitionGate, normaliseFeatureFlags, activeProgram, nextProgramSlot, advanceProgramProgress, programPresetById } from './programs.js?v=1.6.1';
 import { goalLabel, phaseMacroPosition, phaseSummary, phaseMacroWeeks } from './phase-insights.js?v=1.6.7';
 import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.7';
-import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, cycleDayForDate, resolveMacroCycle } from './macro-cycle-plan.js?v=1.6.7';
+import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, goalPhase, cycleDayForDate, resolveMacroCycle } from './macro-cycle-plan.js?v=1.6.7';
 
 const APP_VERSION = '1.6.7';
 let vitalsFormDirty = false;
@@ -3993,6 +3993,19 @@ function renderPhaseInsights() {
 
 }
 
+document.addEventListener('change',event=>{
+  if(event.target?.name!=='goal'||event.target?.form?.id!=='phaseGoalsForm')return;
+  const form=event.target,program=activeProgram(state.programs);
+  if(!program)return;
+  const cycle=resolveMacroCycle({program,date:today(),sessions:state.sessions,
+    draft:state.currentSession,templates:state.templates});
+  const phase=goalPhase(form.elements.goal.value,cycle.plan);
+  if(!phase)return;
+  for(const key of ['calories','protein','carbs','fat'])form.elements[key].value=phase.dailyTargets[key];
+  form.elements.weeklyKg.value=phase.weeklyKg??'';
+  $('#phaseGoalsStatus').textContent='Selected '+goalLabel(phase.goal)+
+    '. Save to make this a manual goal override; use Follow planned phase to return to the calendar.';
+});
 document.addEventListener('submit',async event=>{
   if(event.target?.id!=='phaseGoalsForm')return;
   event.preventDefault();
@@ -4006,13 +4019,16 @@ document.addEventListener('submit',async event=>{
       (goals.weeklyKg!=null&&(!Number.isFinite(goals.weeklyKg)||goals.weeklyKg<=0))){
     $('#phaseGoalsStatus').textContent='Targets must be positive numbers; blank means not configured.';return;
   }
-  const saved={...program,phaseGoals:goals,updatedAt:new Date().toISOString()};
+  const phase=goalPhase(goals.goal,program.macroCyclePlan||MACRO_CYCLE_PHASES);
+  goals.manualDailyTargets=Boolean(phase&&['calories','protein','carbs','fat'].some(key=>
+    goals.macros[key]!=null&&goals.macros[key]!==phase.dailyTargets[key]));
+  const saved={...program,phaseGoals:goals,macroPhaseMode:'manual',updatedAt:new Date().toISOString()};
   await db.put('programs',saved);
   Object.assign(program,saved);
   if(state.currentSession&&state.currentSession.phaseProgramId===program.id){
     state.currentSession.phaseGoalSnapshot=structuredClone(goals);persistDraft();
   }
-  $('#phaseGoalsStatus').textContent='Phase targets saved to the active programme and available for Cloud sync.';
+  $('#phaseGoalsStatus').textContent='Manual goal selected for this programme. Phase baselines remain linked and Cloud sync is available.';
   renderPhaseInsights();
 });
 
