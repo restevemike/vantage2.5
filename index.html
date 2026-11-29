@@ -426,6 +426,15 @@
         <div class="summary-stat"><span>Volume</span><strong id="summaryVolume">0 kg</strong></div>
         <div class="summary-stat"><span>Top e1RM</span><strong id="summaryE1rm">0 kg</strong></div>
 
+        <section class="workout-noop-synced full-width" aria-label="NOOP timestamped workout HR">
+          <div class="panel-heading compact-heading"><div><p class="eyebrow">NOOP self-hosted push</p><h3>Workout heart rate · synced</h3></div>
+            <span class="source-badge">Not live Bluetooth</span>
+          </div>
+          <p id="workoutNoopHrStatus" role="status">Matching time-stamped samples to this workout when NOOP exports them. A delayed sync is not a live feed.</p>
+          <div id="workoutNoopHrNumbers" class="metric-grid"></div>
+          <button id="workoutNoopHrRefresh" type="button" class="button button-ghost button-wide">Check NOOP HR samples</button>
+          <p class="medical-note">Automatic checks run while a workout is open. For immediate live HR, use the separate Bluetooth HR feature. Samples are not substituted for resting HR.</p>
+        </section>
         <section class="workout-hr-panel full-width">
           <div class="panel-heading compact-heading">
             <div><p class="eyebrow">Session biometrics</p><h3>Workout HR summary</h3></div>
@@ -501,6 +510,29 @@
         <div><span>Carbs</span><strong id="macroCarbs">0 g</strong></div>
         <div><span>Fat</span><strong id="macroFat">0 g</strong></div>
         <div><span>Energy</span><strong id="macroCalories">0 kcal</strong></div>
+      </section>
+
+      <section id="phaseMacroPanel" class="panel phase-macro-panel" aria-label="Daily macros versus programme targets">
+        <div class="panel-heading"><div><p class="eyebrow">Programme fuel · quick visual</p><h3>Today's macro targets</h3></div></div>
+        <p id="phaseMacroContext" class="medical-note">Select an active programme to set phase targets.</p>
+        <div id="phaseMacroBars" class="phase-macro-bars"></div>
+        <details class="phase-goals-details">
+          <summary>Set targets for this training phase</summary>
+          <form id="phaseGoalsForm" class="form-grid">
+            <label class="full-width">Phase goal
+              <select name="goal"><option value="">Not set</option><option value="cut">Cut / recomp</option><option value="lean">Lean mass</option><option value="maintain">Maintenance</option></select>
+            </label>
+            <label>Calories / day<input name="calories" inputmode="numeric" type="number" min="800" max="8000" step="1" placeholder="No target yet"></label>
+            <label>Protein g / day<input name="protein" type="number" min="0" max="600" step="1" placeholder="No target yet"></label>
+            <label>Carbs g / day<input name="carbs" type="number" min="0" max="1000" step="1" placeholder="No target yet"></label>
+            <label>Fat g / day<input name="fat" type="number" min="0" max="400" step="1" placeholder="No target yet"></label>
+            <label class="full-width">Planned bodyweight change (kg/week, magnitude)
+              <input name="weeklyKg" type="number" min="0.01" max="2" step="0.01" placeholder="Optional — no rate assumed">
+            </label>
+            <button type="submit" class="button button-primary button-wide full-width">Save programme phase targets</button>
+          </form>
+          <p id="phaseGoalsStatus" class="medical-note" role="status">Targets are optional and must be explicitly set. They apply only to the active programme.</p>
+        </details>
       </section>
 
       <section id="macroGuidancePanel" class="panel macro-guidance-panel">
@@ -811,6 +843,14 @@
       </section>
 
       <div id="metricsOverview" class="metric-grid metrics-overview"></div>
+      <section id="phasePerformancePanel" class="panel phase-performance-panel" aria-label="Training phase performance and bodyweight">
+        <div class="panel-heading"><div><p class="eyebrow">Training phase · outcomes</p><h3>Performance versus weight &amp; nutrition</h3></div></div>
+        <p id="phasePerformanceContext" class="medical-note">Activate a programme and configure a goal to evaluate direction.</p>
+        <div id="phasePerformanceCards" class="metric-grid"></div>
+        <div id="phasePerformanceAssessment" class="phase-assessment"></div>
+        <p class="medical-note">Matched lifts use estimated 1RM, not laboratory strength testing. Weight and macro patterns alone cannot prove changes in fat or lean tissue.</p>
+      </section>
+
 
       <details class="panel analytics-section" open>
         <summary><span><small>Progression</small>Strength &amp; estimated 1RM</span></summary>
