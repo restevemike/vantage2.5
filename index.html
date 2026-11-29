@@ -516,6 +516,20 @@
         <div class="panel-heading"><div><p class="eyebrow">Programme fuel · quick visual</p><h3>Today's macro targets</h3></div></div>
         <p id="phaseMacroContext" class="medical-note">Select an active programme to set phase targets.</p>
         <div id="phaseMacroBars" class="phase-macro-bars"></div>
+        <div class="phase-baseline-import">
+          <h4>Macro phase baseline · Markdown upload</h4>
+          <p>Import planned targets into the currently active programme. This does not replace daily macro logs, meals, vitals or workout history.</p>
+          <div class="data-actions">
+            <a class="button button-ghost button-wide" href="./VANTAGE_MACRO_PHASE_BASELINE.md" download="VANTAGE_MACRO_PHASE_BASELINE.md">Download blank baseline .md</a>
+            <label class="button button-primary button-wide file-button">Upload phase baseline .md
+              <input id="phaseBaselineInput" type="file" accept=".md,text/markdown,text/plain">
+            </label>
+          </div>
+          <div id="phaseBaselinePreview" class="phase-baseline-preview" hidden></div>
+          <button id="phaseBaselineConfirm" class="button button-success button-wide" type="button" disabled>Confirm import into active programme</button>
+          <p id="phaseBaselineStatus" class="medical-note" role="status" aria-live="polite">Choose a completed baseline file; targets are not saved until confirmed.</p>
+        </div>
+
         <details class="phase-goals-details">
           <summary>Set targets for this training phase</summary>
           <form id="phaseGoalsForm" class="form-grid">
