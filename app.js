@@ -3872,12 +3872,16 @@ function renderPhaseInsights() {
     bodyMeasurements:state.bodyMeasurements,meals:state.meals,nutritionDays:state.nutritionDays,date:today()});
   metricsContext.textContent=`${program.name} · ${goalLabel(result.goal)} · phase from ${result.start} · ${result.phaseSessions} saved strength sessions`;
   const tiles=[
+    ['Phase baseline',result.startingWeightKg==null?'Not set':fmt(result.startingWeightKg,2)+' kg',
+      'User-supplied starting weight · not an inferred measurement'],
     ['Weight',result.lastWeight==null?'—':fmt(result.lastWeight,2)+' kg',
       result.firstWeight!=null?`Starting ${fmt(result.firstWeight,2)} kg · ${result.weighIns} weigh-ins`:'No dated weigh-ins'],
     ['Trend',result.weeklyKg==null?'—':(result.weeklyKg>0?'+':'')+fmt(result.weeklyKg,2)+' kg/week',
       result.targetRate!=null?`User-planned magnitude ${fmt(result.targetRate,2)} kg/week`:'No planned weekly rate configured'],
     ['Comparable lifts',result.medianStrengthChangePct==null?'—':(result.medianStrengthChangePct>0?'+':'')+fmt(result.medianStrengthChangePct,1)+'%',
       `${result.comparableLifts} matched exercises · estimated 1RM median change`],
+    ['NOOP workout HR',result.avgWorkoutHr==null?'—':fmt(result.avgWorkoutHr)+' bpm',
+      result.noopWorkoutHrSessions+' synced workouts · '+(result.highestWorkoutHr==null?'no peak yet':'peak '+fmt(result.highestWorkoutHr)+' bpm')],
     ['Fuel coverage',result.loggedMacroDays+' logged days',
       `Avg ${result.averages.calories==null?'—':fmt(result.averages.calories)+' kcal'} on logged days only`]
   ];
