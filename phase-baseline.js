@@ -48,3 +48,48 @@ export function parsePhaseBaselineMarkdown(source){
     }
   };
 }
+
+export function parsePhaseBaselinePlanMarkdown(source) {
+  const content=String(source||"");
+  const blocks=[...content.matchAll(/```vantage-phase-baseline\s*([\s\S]*?)```/gi)];
+  if(!blocks.length)throw new Error("No vantage-phase-baseline blocks found.");
+  const parsed=blocks.map(([whole])=>parsePhaseBaselineMarkdown(whole));
+  const names=new Set(parsed.map(row=>row.name.trim().toLowerCase()));
+  if(names.size>1)throw new Error("Baseline blocks must describe one training programme.");
+  const goals=new Set();
+  const entries=parsed.map(item=>{
+    const g=item.phaseGoals;
+    if(goals.has(g.goal))throw new Error("Duplicate phase goal: "+g.goal);
+    goals.add(g.goal);
+    if(!g.durationWeeks)throw new Error("Each phase requires durationWeeks.");
+    const start=new Date(item.phaseStartedAt+"T12:00:00Z");
+    start.setUTCDate(start.getUTCDate()+g.durationWeeks*7-1);
+    return {
+      goal:g.goal,
+      name:({maintain:"Maintenance",lean:"Lean mass",cut:"Cut / recomp"})[g.goal],
+      startDate:item.phaseStartedAt,
+      endDate:start.toISOString().slice(0,10),
+      durationWeeks:g.durationWeeks,
+      startingWeightKg:g.startingWeightKg,weeklyKg:g.weeklyKg,
+      dailyTargets:g.macros,trainingDayTargets:g.trainingDayTargets,
+      restDayTargets:g.restDayTargets,notes:g.notes
+    };
+  }).sort((a,b)=>a.startDate.localeCompare(b.startDate));
+  for(let i=1;i<entries.length;i++){
+    if(entries[i].startDate<=entries[i-1].endDate)
+      throw new Error("Phase dates overlap: "+entries[i-1].goal+" and "+entries[i].goal+".");
+  }
+  // The source's maintenance block says 1 week beginning Sunday 29 Nov,
+  // while its explicit roadmap runs through Sunday 6 Dec (lean starts Mon 7 Dec).
+  // Respect the next stated phase start when the gap is exactly one day.
+  for(let i=0;i<entries.length-1;i++){
+    const after=new Date(entries[i].endDate+"T12:00:00Z");
+    after.setUTCDate(after.getUTCDate()+2);
+    if(after.toISOString().slice(0,10)===entries[i+1].startDate){
+      const extended=new Date(entries[i].endDate+"T12:00:00Z");
+      extended.setUTCDate(extended.getUTCDate()+1);
+      entries[i].endDate=extended.toISOString().slice(0,10);
+    }
+  }
+  return {name:parsed[0].name,phases:entries};
+}
