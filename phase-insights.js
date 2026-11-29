@@ -29,6 +29,36 @@ export function phaseMacroPosition({meals=[],nutritionDays=[],date,goals={}}){
       status:delta==null?"unknown":Math.abs(delta)<=Math.max(1,target*.05)?"near":delta<0?"under":"over"};
   })};
 }
+export function phaseMacroWeeks({program,meals=[],nutritionDays=[],sessions=[],date}) {
+  const start=String(program?.phaseStartedAt||program?.createdAt||date).slice(0,10);
+  const goals=program?.phaseGoals||{};
+  const dates=[...new Set([...meals,...nutritionDays].map(row=>row.date)
+    .filter(d=>d>=start&&d<=date))].sort();
+  const groups=new Map();
+  for(const d of dates){
+    const totals=dailyMacroTotals(meals,nutritionDays,d);
+    if(!totals)continue;
+    const daySessions=sessions.filter(row=>row.date===d);
+    const isTrain=daySessions.some(x=>x.category!=="rest"&&x.sessionType!=="Rest Day");
+    const isRest=!isTrain&&daySessions.some(x=>x.category==="rest"||x.sessionType==="Rest Day");
+    const override=isTrain?goals.trainingDayTargets:isRest?goals.restDayTargets:null;
+    const targetMacros={...(goals.macros||{}),...Object.fromEntries(Object.entries(override||{}).filter(([,v])=>v!=null))};
+    const weekly=Math.floor((dateMs(d)-dateMs(start))/604800000);
+    if(!groups.has(weekly))groups.set(weekly,[]);
+    groups.get(weekly).push({date:d,totals,targets:Object.fromEntries(["calories","protein","carbs","fat"].map(k=>
+      [k,targetNumber(targetMacros[k])]))});
+  }
+  return [...groups].sort((a,b)=>a[0]-b[0]).map(([index,days])=>{
+    const startDate=new Date(dateMs(start)+index*604800000).toISOString().slice(0,10);
+    const keys=["calories","protein","carbs","fat"];
+    const actual=Object.fromEntries(keys.map(k=>[k,avg(days.map(day=>day.totals[k]).filter(v=>v!=null))]));
+    const targets=Object.fromEntries(keys.map(k=>[k,avg(days.map(day=>day.targets[k]).filter(v=>v!=null))]));
+    return {index:index+1,startDate,loggedDays:days.length,actual,targets,
+      caloriesDifference:actual.calories!=null&&targets.calories!=null?
+        round(actual.calories-targets.calories,0):null};
+  });
+}
+
 export function sessionPerformance(session) {
   return (session?.exercises||[]).flatMap(e=>{
     const sets=(e.sets||[]).filter(s=>(!s.setType||/^(work|back-off|drop)$/i.test(s.setType))&&n(s.weightKg)>0&&n(s.reps)>0);
@@ -68,7 +98,7 @@ export function phaseSummary({program,sessions=[],vitals=[],bodyMeasurements=[],
     if(goal==="lean")assessment=observed>0&&retained?"Weight rising with comparable strength broadly maintained.":"Review weight direction and strength performance.";
     if(goal==="maintain")assessment=Math.abs(observed)<=.25&&retained?"Weight and comparable strength broadly stable.":"Review weight stability and comparable strength.";
   }
-  return {start,date,goal,phaseSessions:completed.length,weighIns:weights.length,
+  return {start,date,goal,startingWeightKg:n(program?.phaseGoals?.startingWeightKg),phaseSessions:completed.length,weighIns:weights.length,
     firstWeight:first?.weight??null,lastWeight:last?.weight??null,weeklyKg:round(observed,2),
     comparableLifts:changes.length,medianStrengthChangePct:round(median,1),
     loggedMacroDays:loggedDates.length,averages,assessment,
