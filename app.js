@@ -4037,6 +4037,7 @@ document.addEventListener('change',event=>{
   if(!program||!form)return;
   const cycle=resolveMacroCycle({program,date:today(),sessions:state.sessions,
     draft:state.currentSession,templates:state.templates});
+  if(!cycle.enabled)return;
   const phase=goalPhase(form.elements.goal.value,cycle.plan);
   if(!phase)return;
   for(const key of ['calories','protein','carbs','fat'])form.elements[key].value=phase.dailyTargets[key];
