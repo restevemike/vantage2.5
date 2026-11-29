@@ -3995,8 +3995,8 @@ function renderPhaseInsights() {
 
 document.addEventListener('change',event=>{
   if(event.target?.name!=='goal'||event.target?.form?.id!=='phaseGoalsForm')return;
-  const form=event.target,program=activeProgram(state.programs);
-  if(!program)return;
+  const form=event.target.form,program=activeProgram(state.programs);
+  if(!program||!form)return;
   const cycle=resolveMacroCycle({program,date:today(),sessions:state.sessions,
     draft:state.currentSession,templates:state.templates});
   const phase=goalPhase(form.elements.goal.value,cycle.plan);
@@ -4058,29 +4058,51 @@ function macroRange(value, fallback = null) {
 function todayNutritionSummary() { return state.nutritionDays.find(item => item.date === today()) || null; }
 
 function renderMacroGuidance() {
-  const panel = $('#macroGuidancePanel'); if (!panel) return;
-  const summary = todayNutritionSummary();
-  const totals = macroTotalsForDate(today());
-  const targets = summary?.targets || null;
-  $('#macroSourceBadge').textContent = summary?.source === 'alex-generated-markdown' || summary?.source === 'macro-markdown' ? 'Alex Macro File' : (state.meals.some(item => item.date === today()) ? 'User entered' : 'No data');
-  if (!summary && !state.meals.some(item => item.date === today())) {
-    $('#macroTargetGrid').innerHTML = '<div class="empty-state compact-empty">Macro guidance unavailable. Import today’s Alex macro file or enter meals manually.</div>';
-    $('#macroCoachingNotes').innerHTML = ''; $('#nextMealSuggestion').innerHTML = ''; return;
+  const panel=$('#macroGuidancePanel');if(!panel)return;
+  const summary=todayNutritionSummary(),hasLogs=state.meals.some(row=>row.date===today())||Boolean(summary);
+  const totals=hasLogs?macroTotalsForDate(today()):null;
+  const program=activeProgram(state.programs);
+  const phaseTarget=baselineTargetsForDate(program,today());
+  const cycle=phaseTarget.cycle,programmeTargets=cycle?.enabled&&cycle?.phase?phaseTarget.goals.macros:null;
+  const targets=programmeTargets||summary?.targets||null;
+  const source=programmeTargets?'Programme · '+goalLabel(phaseTarget.goals.goal):
+    summary?.source==='alex-generated-markdown'||summary?.source==='macro-markdown'?'Alex Macro File':
+    hasLogs?'User entered':'No target';
+  $('#macroSourceBadge').textContent=source;
+  if(!targets&&!hasLogs){
+    $('#macroTargetGrid').innerHTML='<div class="empty-state compact-empty">Activate a training programme or import a phase baseline to set daily targets. No food intake is assumed.</div>';
+    $('#macroCoachingNotes').innerHTML='';return;
   }
-  const keys = [['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g'],['calories','Calories','kcal']];
-  $('#macroTargetGrid').innerHTML = keys.map(([key,label,unit]) => {
-    const range = macroRange(targets?.[key]); const current = Number(totals[key] || 0);
-    const remaining = range ? Math.max(0, Number(range.min || 0) - current) : null;
-    return `<div class="macro-target-card"><span>${label}</span><strong>${fmt(current, key === 'calories' ? 0 : 1)} ${unit}</strong><small>${range ? `Target ${fmt(range.min)}–${fmt(range.max)} ${unit}<br>${remaining > 0 ? `${fmt(remaining,1)} ${unit} to minimum` : 'Minimum reached'}` : 'Target not supplied in file'}</small></div>`;
+  const keys=[['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g'],['calories','Calories','kcal']];
+  $('#macroTargetGrid').innerHTML=keys.map(([key,label,unit])=>{
+    const range=macroRange(targets?.[key]),current=totals?.[key];
+    const displayed=current==null?'Not logged':fmt(current,key==='calories'?0:1)+' '+unit;
+    const targetText=range?
+      (range.min===range.max?'Target '+fmt(range.min)+' '+unit:
+        'Target '+fmt(range.min)+'–'+fmt(range.max)+' '+unit):'Target not configured';
+    const remaining=current==null?'':range?
+      (' · '+(current>=range.min?'Minimum met':fmt(range.min-current,1)+' '+unit+' below minimum')):'';
+    return '<div class="macro-target-card"><span>'+escapeHtml(label)+'</span><strong>'+
+      escapeHtml(displayed)+'</strong><small>'+escapeHtml(targetText+remaining)+'</small></div>';
   }).join('');
-  const notes = [summary?.notes, ...(summary?.coachingNotes || [])].filter(Boolean);
-  $('#macroCoachingNotes').innerHTML = notes.length ? `<h4>Alex notes retained</h4><ul>${notes.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : '';
+  const notes=[summary?.notes,...(summary?.coachingNotes||[])].filter(Boolean);
+  const programmeNote=cycle?.phase?[
+    'Active goal: '+goalLabel(phaseTarget.goals.goal)+'. '+(phaseTarget.kind||'neutral')+' day. '+cycle.phase.notes,
+    ...(cycle.suggestions||[])
+  ]:[];
+  const allNotes=[...programmeNote,...notes];
+  $('#macroCoachingNotes').innerHTML=allNotes.length?
+    '<h4>Fuel context</h4><ul>'+allNotes.map(item=>'<li>'+escapeHtml(item)+'</li>').join('')+'</ul>':'';
 }
 
 function nextMealGuidance() {
-  const summary = todayNutritionSummary(); const totals = macroTotalsForDate(today()); const targets = summary?.targets || null;
-  if (!summary && !state.meals.some(item => item.date === today())) return 'Macro guidance unavailable. Import today’s Alex macro file or enter meals manually.';
-  if (!targets) return 'Today’s file has totals but no target ranges. Ask Alex to include targets in the next VANTAGE macro Markdown file.';
+  const summary=todayNutritionSummary(),hasLogs=state.meals.some(item=>item.date===today())||Boolean(summary);
+  const totals=hasLogs?macroTotalsForDate(today()):null;
+  const program=activeProgram(state.programs),phaseTarget=baselineTargetsForDate(program,today());
+  const targets=(phaseTarget.cycle?.enabled&&phaseTarget.cycle?.phase ? phaseTarget.goals.macros : null)||summary?.targets||null;
+  if(!targets) return 'Macro targets not configured. Activate a programme or import a phase baseline before requesting a target-based meal suggestion.';
+  if(!hasLogs) return 'No meals logged yet: planned '+(phaseTarget.kind==='training'?'training':phaseTarget.kind==='rest'?'rest/LISS':'neutral')+
+    ' target '+fmt(targetNumber(targets.calories))+' kcal. Log your first meal to calculate a meaningful remaining allowance.';
   const p = macroRange(targets.protein), c = macroRange(targets.carbs), f = macroRange(targets.fat), kcal = macroRange(targets.calories);
   const remain = { protein: Math.max(0,(p?.min||0)-totals.protein), carbs: Math.max(0,(c?.min||0)-totals.carbs), fat: Math.max(0,(f?.min||0)-totals.fat), calories: Math.max(0,(kcal?.min||0)-totals.calories) };
   const latest = state.meals.filter(item => item.date === today()).sort((a,b)=>String(b.time||'').localeCompare(String(a.time||'')))[0];
