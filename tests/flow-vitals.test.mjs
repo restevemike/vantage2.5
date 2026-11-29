@@ -79,3 +79,12 @@ test('cuff pulse remains separate from NOOP RHR', () => {
  const v=parseVitalsScreenText('SYS 121 DIA 80 PUL 59','bp');
  assert.deepEqual(Object.keys(v.values).sort(),['diastolic','pulse','systolic']);
 });
+
+test('PULSE on the line above does not borrow the DIA number', () => {
+ const r=parseVitalsScreenText('SYS 120 DIA 78 PULSE\n57','bp');
+ assert.deepEqual(r.values,{systolic:120,diastolic:78,pulse:57});
+});
+test('pulse displayed after numeric diastolic with heart glyph', () => {
+ const r=parseVitalsScreenText('SYS 120 DIA 78 57 ♥','bp');
+ assert.deepEqual(r.values,{systolic:120,diastolic:78,pulse:57});
+});
