@@ -4055,6 +4055,7 @@ document.addEventListener('submit',async event=>{
 });
 
 function renderMacroStrip(draft = null) {
+  const hasLog=state.meals.some(row=>row.date===today())||state.nutritionDays.some(row=>row.date===today());
   const totals = macroTotalsForDate(today());
   if (draft) {
     totals.protein += Number(draft.protein || 0);
@@ -4062,10 +4063,10 @@ function renderMacroStrip(draft = null) {
     totals.fat += Number(draft.fat || 0);
     totals.calories += Number(draft.calories || 0);
   }
-  $('#macroProtein').textContent = `${fmt(totals.protein, 1)} g`;
-  $('#macroCarbs').textContent = `${fmt(totals.carbs, 1)} g`;
-  $('#macroFat').textContent = `${fmt(totals.fat, 1)} g`;
-  $('#macroCalories').textContent = `${fmt(totals.calories)} kcal`;
+  $('#macroProtein').textContent = hasLog||draft ? `${fmt(totals.protein, 1)} g` : 'Not logged';
+  $('#macroCarbs').textContent = hasLog||draft ? `${fmt(totals.carbs, 1)} g` : 'Not logged';
+  $('#macroFat').textContent = hasLog||draft ? `${fmt(totals.fat, 1)} g` : 'Not logged';
+  $('#macroCalories').textContent = hasLog||draft ? `${fmt(totals.calories)} kcal` : 'Not logged';
   renderMacroGuidance();
   renderPhaseInsights();
 }
@@ -4130,7 +4131,7 @@ function nextMealGuidance() {
   const latest = state.meals.filter(item => item.date === today()).sort((a,b)=>String(b.time||'').localeCompare(String(a.time||'')))[0];
   const planned = String(latestVitals()?.plannedTraining?.type || latestVitals()?.feeling || '').toLowerCase();
   const postWorkout = Boolean(latest?.postWorkout) || state.sessions.some(item => item.date === today() && item.completedAt);
-  const sodiumWatch = /sodium|smoked|salt/i.test([summary.notes, ...(summary.coachingNotes||[])].join(' '));
+  const sodiumWatch = /sodium|smoked|salt/i.test([summary?.notes, ...(summary?.coachingNotes||[])].filter(Boolean).join(' '));
   if (remain.carbs >= 60 && !postWorkout && /leg/.test(planned)) return 'You are still short on carbohydrate for legs. Best next option: 30–40 g cream of rice, whey, banana and cinnamon. Keep fats low before training.';
   if (postWorkout && (remain.protein >= 25 || remain.carbs >= 45)) return `${sodiumWatch ? 'Keep sodium controlled. ' : ''}Best next meal: 220–250 g white fish or chicken, 200–300 g cooked potato or rice, plus greens. Adjust the starch portion to the remaining carbohydrate target.`;
   if (remain.protein <= 10 && remain.carbs <= 25 && remain.fat <= 10) return 'Targets are essentially covered. Keep the next intake light: 0% Greek yoghurt with blueberries and cinnamon, or stop eating if you are not hungry.';
