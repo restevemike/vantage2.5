@@ -3778,56 +3778,90 @@ document.addEventListener('change',async event=>{
   pendingPhaseBaseline=null;button.disabled=true;preview.hidden=true;preview.replaceChildren();
   if(!file)return;
   if(file.size>500000){status.textContent='Phase baseline exceeds 500 KB.';return;}
-  try{
+  try {
     const raw=await file.text();
-    const parsed=parsePhaseBaselineMarkdown(raw);
     const program=activeProgram(state.programs);
-    if(!program){status.textContent='Activate a programme in Training Builder before importing a phase baseline.';return;}
-    pendingPhaseBaseline={parsed,programId:program.id};
-    const nameCheck=parsed.name&&parsed.name.trim().toLowerCase()!==program.name.trim().toLowerCase();
-    const goals=parsed.phaseGoals;
-    const rows=[
-      ['Destination programme',program.name],
-      ['Phase start',parsed.phaseStartedAt],
-      ['Goal',goalLabel(goals.goal)],
-      ['Starting weight',goals.startingWeightKg==null?'Not set':goals.startingWeightKg+' kg'],
-      ['Weekly target magnitude',goals.weeklyKg==null?'Not set':goals.weeklyKg+' kg/week'],
-      ['Daily targets',Object.entries(goals.macros).map(([k,v])=>k+': '+(v??'unset')).join(' · ')],
-      ['Training-day overrides',Object.entries(goals.trainingDayTargets).filter(([,v])=>v!=null).map(([k,v])=>k+': '+v).join(' · ')||'None'],
-      ['Rest-day overrides',Object.entries(goals.restDayTargets).filter(([,v])=>v!=null).map(([k,v])=>k+': '+v).join(' · ')||'None']
-    ];
-    const warning=document.createElement('p');
-    warning.textContent=nameCheck ? 'Warning: this file names a different programme ('+parsed.name+'). Confirm carefully before importing.' :
-      'This will update the active programme baseline and phase settings, but not meals, vitals or workouts.';
-    preview.append(warning);
-    for(const [label,value] of rows){
-      const row=document.createElement('p');
-      const strong=document.createElement('strong');
-      strong.textContent=label+': ';row.append(strong,document.createTextNode(String(value)));preview.append(row);
+    if(!program){status.textContent='Activate a programme in Training Builder before importing a baseline.';return;}
+    const matches=[...raw.matchAll(/```vantage-phase-baseline\s*([\s\S]*?)```/gi)];
+    if(matches.length>1){
+      const plan=parsePhaseBaselinePlanMarkdown(raw);
+      pendingPhaseBaseline={type:'cycle',plan,programId:program.id};
+      const warning=document.createElement('p');
+      warning.textContent='Three-phase roadmap: dates and training/rest targets will be linked to the active programme. Existing meals, vitals, logged workouts and historical macro totals stay untouched.';
+      preview.append(warning);
+      for(const phase of plan.phases){
+        const row=document.createElement('p'),head=document.createElement('strong');
+        head.textContent=goalLabel(phase.goal)+' · '+phase.startDate+'–'+phase.endDate+': ';
+        row.append(head,document.createTextNode('Training '+phase.trainingDayTargets.calories+
+          ' kcal / Rest '+phase.restDayTargets.calories+' kcal · Neutral '+phase.dailyTargets.calories+' kcal'));
+        preview.append(row);
+      }
+      if(plan.name&&plan.name.trim().toLowerCase()!==program.name.trim().toLowerCase()){
+        const notice=document.createElement('p');
+        notice.textContent='Note: file programme '+plan.name+' differs from active '+program.name+'. Confirmation required.';
+        preview.append(notice);
+      }
+      status.textContent='Three-phase plan validated. Review and confirm to link it to this programme.';
+    }else{
+      const parsed=parsePhaseBaselineMarkdown(raw),goals=parsed.phaseGoals;
+      pendingPhaseBaseline={type:'single',parsed,programId:program.id};
+      const rows=[
+        ['Destination programme',program.name],['Phase start',parsed.phaseStartedAt],
+        ['Goal',goalLabel(goals.goal)],['Starting weight',goals.startingWeightKg==null?'Not set':goals.startingWeightKg+' kg'],
+        ['Daily targets',Object.entries(goals.macros).map(([k,v])=>k+': '+(v??'unset')).join(' · ')],
+        ['Training targets',Object.entries(goals.trainingDayTargets).map(([k,v])=>k+': '+(v??'unset')).join(' · ')],
+        ['Rest targets',Object.entries(goals.restDayTargets).map(([k,v])=>k+': '+(v??'unset')).join(' · ')]
+      ];
+      for(const [label,value] of rows){
+        const row=document.createElement('p'),head=document.createElement('strong');
+        head.textContent=label+': ';row.append(head,document.createTextNode(String(value)));preview.append(row);
+      }
+      status.textContent='Single phase validated. Confirm to replace current phase settings only.';
     }
     preview.hidden=false;button.disabled=false;
-    status.textContent='Baseline validated. Review the preview before confirming.';
   }catch(error){status.textContent='Cannot import baseline: '+String(error?.message||error);}
 });
 document.addEventListener('click',async event=>{
   if(event.target?.id!=='phaseBaselineConfirm')return;
   const status=$('#phaseBaselineStatus'),item=pendingPhaseBaseline;
   const program=activeProgram(state.programs);
-  if(!item||!program||program.id!==item.programId){status.textContent='Programme changed. Re-upload and confirm the baseline.';return;}
-  if(item.parsed.name&&item.parsed.name.trim().toLowerCase()!==program.name.trim().toLowerCase()&&
-      !window.confirm('The file programme name does not match the active programme. Replace targets in '+program.name+' anyway?'))return;
-  const updated={...program,phaseStartedAt:item.parsed.phaseStartedAt,
-    phaseGoals:structuredClone(item.parsed.phaseGoals),updatedAt:new Date().toISOString()};
+  if(!item||!program||program.id!==item.programId){
+    status.textContent='Programme changed. Re-upload the baseline.';return;
+  }
+  const declaredName=item.type==='cycle'?item.plan.name:item.parsed.name;
+  if(declaredName&&declaredName.trim().toLowerCase()!==program.name.trim().toLowerCase()&&
+      !window.confirm('The file names a different programme. Apply it to '+program.name+' anyway?'))return;
+  const updated=item.type==='cycle'?
+    {...program,macroCyclePlan:structuredClone(item.plan.phases),macroPhaseMode:'scheduled',macroCycleSource:'uploaded roadmap',
+      updatedAt:new Date().toISOString()}:
+    {...program,phaseStartedAt:item.parsed.phaseStartedAt,phaseGoals:structuredClone(item.parsed.phaseGoals),
+      macroPhaseMode:'manual',updatedAt:new Date().toISOString()};
   await db.put('programs',updated);
   Object.assign(program,updated);
   if(state.currentSession?.phaseProgramId===program.id){
-    state.currentSession.phaseGoalSnapshot=structuredClone(updated.phaseGoals);persistDraft();
+    state.currentSession.phaseGoalSnapshot=structuredClone(updated.phaseGoals||{});persistDraft();
   }
   pendingPhaseBaseline=null;$('#phaseBaselineConfirm').disabled=true;
-  $('#phaseBaselineInput').value='';
-  $('#phaseBaselinePreview').hidden=true;
+  $('#phaseBaselineInput').value='';$('#phaseBaselinePreview').hidden=true;
   $('#phaseGoalsForm').dataset.programId='';
-  status.textContent='Imported baseline into '+program.name+'. Existing meals, vitals and workouts were not changed.';
+  status.textContent=(item.type==='cycle'?'Linked all three macro phases':'Imported one phase baseline')+
+    ' to '+program.name+'. Existing logged meals, vitals and workouts were not changed.';
+  renderPhaseInsights();renderMacroGuidance();
+});
+document.addEventListener('click',async event=>{
+  const id=event.target?.id;
+  if(id!=='macroCycleInstallButton'&&id!=='macroCycleAlignButton')return;
+  const program=activeProgram(state.programs);
+  const status=$('#macroCycleActionStatus');
+  if(!program){status.textContent='Activate a programme first.';return;}
+  const full=id==='macroCycleInstallButton';
+  const updated={...program,macroPhaseMode:'scheduled',
+    ...(full?{macroCyclePlan:structuredClone(MACRO_CYCLE_PHASES),macroCycleSource:MACRO_CYCLE_SOURCE}:{}),
+    updatedAt:new Date().toISOString()};
+  await db.put('programs',updated);Object.assign(program,updated);
+  $('#phaseGoalsForm').dataset.programId='';
+  status.textContent=(full?'Cycle baselines linked to this programme. ':'')+
+    'Scheduled phase active; you can select a different goal manually at any time.';
   renderPhaseInsights();renderMacroGuidance();
 });
 
