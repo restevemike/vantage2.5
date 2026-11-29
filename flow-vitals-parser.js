@@ -15,35 +15,47 @@ const round = (value, places = 1) => Math.round(value * 10 ** places) / 10 ** pl
 // Cuffs describe pulse in several ways: PUL, PULSE, BPM, PR, HR, /min or a heart symbol.
 // Prefer explicit labels; never silently substitute NOOP resting HR.
 function cuffPulse(text) {
-  const lines = String(text || "").split(/\n/).map(line => line.trim()).filter(Boolean);
-  const tag = /(?:\b(?:pul(?:se)?|bpm|pr|heart\s*rate|hr)\b|\/\s*min\b|[♥❤♡])/i;
-  const labelledNumber = String.raw`\b(\d{2,3})\b`;
-  const after = new RegExp("(?:(?:\\\\b(?:pul(?:se)?|bpm|pr|heart\\\\s*rate|hr)\\\\b|/\\\\s*min\\\\b|[♥❤♡])(?:\\\\s*[/:-]?\\\\s*(?:bpm|/\\\\s*min))?)[^\\\\d\\\\n]{0,12}" + labelledNumber, "i");
-  const before = new RegExp(labelledNumber + "[^\\\\d\\\\n]{0,12}(?:\\\\b(?:bpm|pul(?:se)?|pr|hr)\\\\b|/\\\\s*min\\\\b|[♥❤♡])", "i");
-  for (let i=0;i<lines.length;i++) {
-    const line=lines[i];
-    const match=line.match(after) || line.match(before);
-    const candidate=match ? inRange(number(match[1]),20,220) : null;
-    if(candidate!=null)return {value:candidate,source:"label"};
+  const lines=String(text||"").split(/\n/).map(line=>line.trim()).filter(Boolean);
+  const tag=/(?:\b(?:pul(?:se)?|bpm|pr|heart\s*rate|hr)\b|\/\s*min\b|[♥❤♡])/i;
+  const after=/(?:\b(?:pul(?:se)?|bpm|pr|heart\s*rate|hr)\b|\/\s*min\b|[♥❤♡])\s*(?:(?:[:=\/-]\s*)?(?:bpm|\/\s*min)\s*)?(\d{2,3})\b/i;
+  const before=/\b(\d{2,3})\b\s*(?:\b(?:bpm|pul(?:se)?|pr|hr)\b|\/\s*min\b|[♥❤♡])/i;
+  // First preference: pulse marker directly before its value.
+  for(const line of lines){
+    const match=line.match(after);
+    const value=match?inRange(number(match[1]),20,220):null;
+    if(value!=null)return {value,source:"label-before-value"};
   }
-  // OCR often recognises "PUL /min" and its large digits on different rows.
-  for (let i=0;i<lines.length;i++) {
+  // A label may be on the previous row and OCR separates the large digits.
+  // In that case do NOT borrow the DIA number before the label.
+  for(let i=0;i<lines.length;i++){
     const line=lines[i];
     if(!tag.test(line))continue;
-    const localDigits=[...line.matchAll(/\b(\d{2,3})\b/g)].map(m=>Number(m[1]));
-    // Avoid borrowing the nearby SYS/DIA value on a mixed-label row.
-    if(localDigits.length===0) {
-      for (const neighbour of [lines[i+1],lines[i+2],lines[i-1]]) {
-        if(!neighbour || tag.test(neighbour) || /\b(?:sys|systolic|dia|diastolic)\b/i.test(neighbour))continue;
-        if(!/^\s*\d{2,3}\s*$/.test(neighbour))continue;
-        const candidate=inRange(number(neighbour),20,220);
-        if(candidate!=null)return {value:candidate,source:"adjacent-line"};
-      }
+    const endsWithLabel=/(?:\b(?:pul(?:se)?|bpm|pr|hr)\b|\/\s*min\b|[♥❤♡])\s*$/i.test(line);
+    if(!endsWithLabel)continue;
+    const next=lines[i+1];
+    if(next&&/^\d{2,3}$/.test(next)){
+      const value=inRange(number(next),20,220);
+      if(value!=null)return {value,source:"label-above-value"};
+    }
+  }
+  // Some cuffs show "57 BPM" or "57 ♥".
+  for(const line of lines){
+    const match=line.match(before);
+    const value=match?inRange(number(match[1]),20,220):null;
+    if(value!=null)return {value,source:"value-before-label"};
+  }
+  // If the line only contains the label, another nearby line might be its reading.
+  for(let i=0;i<lines.length;i++){
+    if(!tag.test(lines[i]))continue;
+    if(/\b(?:sys|systolic|dia|diastolic)\b/i.test(lines[i]))continue;
+    for(const neighbour of [lines[i+1],lines[i+2]]){
+      if(!neighbour||! /^\d{2,3}$/.test(neighbour))continue;
+      const value=inRange(number(neighbour),20,220);
+      if(value!=null)return {value,source:"nearby-value"};
     }
   }
   return null;
 }
-
 export function parseVitalsScreenText(input, kind = "scales") {
   const text = String(input || "").replace(/[\u2013\u2014]/g, "-").replace(/[\t ]+/g, " ");
   const values = {};
