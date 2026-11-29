@@ -89,6 +89,10 @@ export function phaseSummary({program,sessions=[],vitals=[],bodyMeasurements=[],
   const loggedDates=[...new Set([...meals,...nutritionDays].map(x=>x.date).filter(d=>d>=start&&d<=date))];
   const averages=Object.fromEntries(["calories","protein","carbs","fat"].map(k=>[k,avg(loggedDates
     .map(d=>dailyMacroTotals(meals,nutritionDays,d)?.[k]).filter(v=>v!=null))]));
+  const hrRecords=completed.map(row=>row.noopSyncedHr)
+    .filter(row=>row?.source==="NOOP self-hosted push"&&n(row.avgHr)!=null&&n(row.peakHr)!=null);
+  const avgWorkoutHr=avg(hrRecords.map(row=>n(row.avgHr)));
+  const highestWorkoutHr=hrRecords.length?Math.max(...hrRecords.map(row=>Number(row.peakHr))):null;
   const goal=program?.phaseGoals?.goal||null,targetRate=n(program?.phaseGoals?.weeklyKg);
   const comparableWeight=weights.length>=3&&observed!=null,comparableStrength=changes.length>=2;
   let assessment="Evidence still building — more comparable sessions and weigh-ins needed.";
@@ -101,6 +105,7 @@ export function phaseSummary({program,sessions=[],vitals=[],bodyMeasurements=[],
   return {start,date,goal,startingWeightKg:n(program?.phaseGoals?.startingWeightKg),phaseSessions:completed.length,weighIns:weights.length,
     firstWeight:first?.weight??null,lastWeight:last?.weight??null,weeklyKg:round(observed,2),
     comparableLifts:changes.length,medianStrengthChangePct:round(median,1),
+    noopWorkoutHrSessions:hrRecords.length,avgWorkoutHr:round(avgWorkoutHr,0),highestWorkoutHr,
     loggedMacroDays:loggedDates.length,averages,assessment,
     targetRate:targetRate!=null&&targetRate>0?targetRate:null,
     phaseDays:Math.max(0,Math.floor((dateMs(date)-dateMs(start))/86400000)+1)};
