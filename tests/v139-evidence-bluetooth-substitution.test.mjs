@@ -156,6 +156,9 @@ test('v1.3.10.6 UI removes FTMS from normal LISS while retaining temporary subst
   assert.match(app,/Previous week substitution/);
   assert.match(app,/lineNumber: target\.lineNumber \|\| index \+ 1/);
   assert.match(app,/persistToTemplate: false/);
-  assert.match(app,/substituted for today; the template was not changed/);
+  assert.match(app,/substituted for this workout only/);
+  assert.match(app,/saved for this programme phase/);
+  assert.match(html,/id="replaceExerciseScopeOnce"/);
+  assert.match(html,/id="replaceExerciseScopePhase"/);
   assert.equal(FTMS_UUID.service,0x1826);
 });
