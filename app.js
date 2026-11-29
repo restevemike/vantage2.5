@@ -20,7 +20,7 @@ import { builtInExerciseLibrary, exerciseCatalogueSummary } from './exercise-cat
 import { DEFAULT_FEATURE_FLAGS, PROGRAM_PRESETS, HDM_EXTENDED_META, HDM_EXTENDED_SCHEDULE, hdmTransitionGate, normaliseFeatureFlags, activeProgram, nextProgramSlot, advanceProgramProgress, programPresetById } from './programs.js?v=1.6.1';
 import { goalLabel, targetNumber, phaseMacroPosition, phaseSummary, phaseMacroWeeks } from './phase-insights.js?v=1.6.7';
 import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.7';
-import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, goalPhase, cycleDayForDate, resolveMacroCycle } from './macro-cycle-plan.js?v=1.6.7';
+import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, goalPhase, cycleDayForDate, resolveMacroCycle, cycleAdjustmentReview } from './macro-cycle-plan.js?v=1.6.7';
 
 const APP_VERSION = '1.6.7';
 let vitalsFormDirty = false;
@@ -4004,7 +4004,12 @@ function renderPhaseInsights() {
       `Avg ${result.averages.calories==null?'—':fmt(result.averages.calories)+' kcal'} on logged days only`]
   ];
   metricHost.innerHTML=tiles.map(([label,value,note])=>`<div class="metric-card"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(note)}</small></div>`).join('');
-  analysis.textContent=result.assessment+' Training output, weight and macros are correlated observations, not proof of fat loss or lean-mass gain.';
+  const review=cycleAdjustmentReview({goal:dayTargets.goals.goal,
+    phaseDays:result.phaseDays,loggedMacroDays:result.loggedMacroDays,weighIns:result.weighIns,
+    weeklyKg:result.weeklyKg,comparableLifts:result.comparableLifts,
+    medianStrengthChangePct:result.medianStrengthChangePct});
+  analysis.textContent=result.assessment+' '+review.message+
+    ' Targets are not adjusted automatically. Performance and weight are correlated observations, not proof of fat loss or lean mass gain.';
   const weekly=phaseMacroWeeks({program:analysisProgram,meals:state.meals,nutritionDays:state.nutritionDays,
     sessions:state.sessions,date:today(),
     dayTargetResolver:day=>baselineTargetsForDate(program,day).goals.macros});
