@@ -94,3 +94,26 @@ export function resolveMacroCycle({program,date,sessions=[],draft=null,templates
   if(!day.kind)suggestions.push("No planned or logged workout type for this date; using the neutral daily target, not assuming a rest day.");
   return {enabled,phase,plan,goalInfo,day,targetType,targets,highActivity,suggestions};
 }
+
+export function cycleAdjustmentReview({goal,phaseDays=0,loggedMacroDays=0,weighIns=0,weeklyKg=null,
+  comparableLifts=0,medianStrengthChangePct=null}={}) {
+  // A recommendation to review is not a target mutation. Missing logs do not count as zero.
+  if(phaseDays<14||loggedMacroDays<7||weighIns<3||weeklyKg==null)
+    return {status:"building",message:"Evidence still building. Prefer at least 7 logged intake/weight days and 10–14 days of trend before changing this starting baseline."};
+  if(goal==="maintain"){
+    return {status:"review",message:"Maintenance: check the 10–14 day weight/waist and performance trends. If weight drifts materially with reliable intake, review roughly 100–150 kcal/day, generally via carbohydrates."};
+  }
+  if(goal==="lean"){
+    if(weeklyKg<=0&&comparableLifts>=2&&medianStrengthChangePct!=null&&medianStrengthChangePct<=0)
+      return {status:"review",message:"Lean-mass review: weight is flat/down and comparable strength has not improved. Check recovery and adherence; consider roughly +100–150 kcal/day, primarily carbohydrate, if the trend persists."};
+    return {status:"observe",message:"Lean-mass phase: target about +0.12 kg/week and improving comparable lifts. Avoid reacting to a few days of scale change."};
+  }
+  if(goal==="cut"){
+    if(weeklyKg>=0)
+      return {status:"review",message:"Cut/recomp review: weight is not trending down despite available logging. Check adherence and waist trend; consider about 100–150 kcal/day less or modest extra activity only after review."};
+    if(comparableLifts>=2&&medianStrengthChangePct!=null&&medianStrengthChangePct<-5)
+      return {status:"review",message:"Cut/recomp: matched lifts show possible deterioration. Confirm repeated comparable exposures and investigate sleep, recovery, carbohydrates, setup, pain and fatigue before deepening the deficit."};
+    return {status:"observe",message:"Cut/recomp: target roughly 0.30 kg/week loss while defending comparable strength and lean tissue. Avoid an unnecessarily aggressive deficit."};
+  }
+  return {status:"neutral",message:"No active goal is selected; use the linked cycle plan to establish a starting baseline."};
+}
