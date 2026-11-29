@@ -29,7 +29,7 @@ export function phaseMacroPosition({meals=[],nutritionDays=[],date,goals={}}){
       status:delta==null?"unknown":Math.abs(delta)<=Math.max(1,target*.05)?"near":delta<0?"under":"over"};
   })};
 }
-export function phaseMacroWeeks({program,meals=[],nutritionDays=[],sessions=[],date}) {
+export function phaseMacroWeeks({program,meals=[],nutritionDays=[],sessions=[],date,dayTargetResolver=null}) {
   const start=String(program?.phaseStartedAt||program?.createdAt||date).slice(0,10);
   const goals=program?.phaseGoals||{};
   const dates=[...new Set([...meals,...nutritionDays].map(row=>row.date)
@@ -42,7 +42,9 @@ export function phaseMacroWeeks({program,meals=[],nutritionDays=[],sessions=[],d
     const isTrain=daySessions.some(x=>x.category!=="rest"&&x.sessionType!=="Rest Day");
     const isRest=!isTrain&&daySessions.some(x=>x.category==="rest"||x.sessionType==="Rest Day");
     const override=isTrain?goals.trainingDayTargets:isRest?goals.restDayTargets:null;
-    const targetMacros={...(goals.macros||{}),...Object.fromEntries(Object.entries(override||{}).filter(([,v])=>v!=null))};
+    const targetMacros=typeof dayTargetResolver==='function'?
+      dayTargetResolver(d):
+      { ...(goals.macros||{}), ...Object.fromEntries(Object.entries(override||{}).filter(([,v])=>v!=null)) };
     const weekly=Math.floor((dateMs(d)-dateMs(start))/604800000);
     if(!groups.has(weekly))groups.set(weekly,[]);
     groups.get(weekly).push({date:d,totals,targets:Object.fromEntries(["calories","protein","carbs","fat"].map(k=>
