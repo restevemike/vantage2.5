@@ -1520,10 +1520,15 @@
 
   <dialog id="replaceExerciseDialog" class="app-dialog">
     <div class="dialog-heading">
-      <div><p class="eyebrow">Temporary substitution</p><h2>Change exercise for today</h2></div>
+      <div><p class="eyebrow">Exercise substitution</p><h2>Change exercise</h2></div>
       <button id="closeReplaceExerciseDialogButton" class="icon-button" aria-label="Close">×</button>
     </div>
-    <p id="replaceExercisePrompt">Choose a replacement. The normal routine is not changed and will return next time.</p>
+    <p id="replaceExercisePrompt">Choose whether this is a single-session replacement or part of the active training phase.</p>
+    <fieldset class="phase-scope-options">
+      <legend>Apply replacement to</legend>
+      <label><input id="replaceExerciseScopeOnce" type="radio" name="replaceExerciseScope" value="once" checked> This workout only</label>
+      <label><input id="replaceExerciseScopePhase" type="radio" name="replaceExerciseScope" value="phase"><span id="replaceExercisePhaseLabel">For this training phase</span></label>
+    </fieldset>
     <label>Search exercise<input id="replaceExerciseSearch" type="search" placeholder="Machine press, cable raise, curl…"></label>
     <label>Workout type<select id="replaceExerciseWorkoutFilter"></select></label>
     <div id="replaceExercisePickerList" class="exercise-picker-list"></div>
