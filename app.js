@@ -3769,6 +3769,16 @@ function macroTotalsForDate(date) {
   };
 }
 
+let macroNoopSnapshot=null;
+window.addEventListener('vantage-noop-daily-snapshot',event=>{
+  const entry=event.detail;
+  if(!entry||typeof entry.date!=='string')return;
+  const steps=Number(entry.steps);
+  macroNoopSnapshot={date:entry.date,steps:Number.isFinite(steps)&&steps>=0?steps:null};
+  renderMacroCycleHome();
+  renderMacroGuidance();
+  renderPhaseInsights();
+});
 let pendingPhaseBaseline=null;
 function dayClassification(date) {
   return cycleDayForDate({date,program:activeProgram(state.programs),sessions:state.sessions,
@@ -3776,7 +3786,8 @@ function dayClassification(date) {
 }
 function baselineTargetsForDate(program,date) {
   const cycle=resolveMacroCycle({program,date,sessions:state.sessions,
-    draft:state.currentSession,templates:state.templates});
+    draft:state.currentSession,templates:state.templates,
+    steps:macroNoopSnapshot?.date===date?macroNoopSnapshot.steps:null});
   const saved=program?.phaseGoals||{};
   if(cycle.enabled&&cycle.targets) {
     const neutral=cycle.targetType==='dailyTargets'&&program?.macroPhaseMode==='manual'&&
