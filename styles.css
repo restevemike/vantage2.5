@@ -1393,3 +1393,28 @@ html.exercise-drag-active, body.exercise-drag-active { user-select: none; }
 .workout-noop-synced p { margin:0;color:var(--muted);line-height:1.45; }
 .workout-noop-synced .metric-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px; }
 @media(min-width:650px) { .workout-noop-synced .metric-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+
+/* VANTAGE 2026–27 MD macro phase and training-cycle view. */
+.macro-cycle-home{display:grid;gap:12px;}
+.macro-cycle-home .panel-heading{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;}
+.macro-cycle-home-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.macro-cycle-home-values span{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:13px;background:var(--card-2);}
+.macro-cycle-home-values small{font-size:.79rem;color:var(--muted);}
+.macro-cycle-home-values strong{font-size:1.15rem;color:var(--text);font-variant-numeric:tabular-nums;}
+.macro-cycle-roadmap{margin:14px 0;}
+.macro-cycle-roadmap .medical-note{margin:0 0 12px;line-height:1.5;}
+.macro-cycle-phase-grid{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:8px;}
+.macro-cycle-phase{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid var(--border);border-radius:13px;background:var(--card-2);}
+.macro-cycle-phase strong{font-size:.92rem;}
+.macro-cycle-phase span,.macro-cycle-phase small{font-size:.77rem;color:var(--muted);}
+.macro-cycle-phase-active{border:2px solid var(--green);}
+.macro-cycle-phase-active strong{color:var(--green);}
+.macro-cycle-mismatch{border-left:4px solid var(--amber);padding:10px;margin:10px 0;background:rgba(255,193,7,.06);border-radius:7px;}
+.macro-cycle-actions{display:grid;grid-template-columns:1fr;gap:8px;}
+.macro-cycle-actions button{width:100%;line-height:1.35;white-space:normal;}
+#macroCycleAdvice{margin:6px 0 12px;}
+@media(min-width:680px){
+  .macro-cycle-home-values{grid-template-columns:repeat(4,minmax(0,1fr));}
+  .macro-cycle-phase-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .macro-cycle-actions{grid-template-columns:1fr 1fr;}
+}
