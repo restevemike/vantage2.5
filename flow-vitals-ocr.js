@@ -1,5 +1,5 @@
 import { runExperimentalOcr, testLocalOcrEngine } from "./ocr-engine.js?v=1.6.5";
-import { parseVitalsScreenText } from "./flow-vitals-parser.js?v=1.6.4";
+import { parseVitalsScreenText } from "./flow-vitals-parser.js?v=1.6.6";
 
 const $ = selector => document.querySelector(selector);
 const configs = {
