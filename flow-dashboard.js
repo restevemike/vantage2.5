@@ -59,6 +59,9 @@ async function refreshFlow() {
     const noopDate = noop?.record_key?.day || null;
     const noopToday = noopDate === currentDay ? (noop?.datum || null) : null;
     const display = noop?.datum || {};
+    window.dispatchEvent(new CustomEvent("vantage-noop-daily-snapshot",{
+      detail:{date:noopDate,steps:display.steps==null?null:display.steps,source:noop?.device_id||null}
+    }));
     const fused = {...(todayVitals || {})};
     // Fill only absent fields and only from a same-date NOOP snapshot.
     if (noopToday) {
