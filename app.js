@@ -18,6 +18,7 @@ import { mediaHashAudit, roleContentValidation, ocrValidationState, ocrMediaAuth
 import { detectHistoricalMarkdown } from './historical-import.js?v=1.6.1';
 import { builtInExerciseLibrary, exerciseCatalogueSummary } from './exercise-catalogue.js?v=1.6.1';
 import { DEFAULT_FEATURE_FLAGS, PROGRAM_PRESETS, HDM_EXTENDED_META, HDM_EXTENDED_SCHEDULE, hdmTransitionGate, normaliseFeatureFlags, activeProgram, nextProgramSlot, advanceProgramProgress, programPresetById } from './programs.js?v=1.6.1';
+import { goalLabel, phaseMacroPosition, phaseSummary } from './phase-insights.js?v=1.6.7';
 
 const APP_VERSION = '1.6.6';
 let vitalsFormDirty = false;
@@ -1734,6 +1735,7 @@ function renderHdmExtensionPanel(){
 
 async function activateProgramById(id) {
   const target=state.programs.find(item=>item.id===id); if(!target)return;
+  if(!target.phaseStartedAt)target.phaseStartedAt=new Date().toISOString();
   for (const program of state.programs) await db.put('programs',{...program,active:program.id===id,updatedAt:new Date().toISOString()});
   const mostRecent=state.sessions.find(session=>(target.days||[]).some(day=>day.kind==='template'&&day.templateId===session.templateId));
   let nextIndex=0; if(mostRecent){const idx=(target.days||[]).findIndex(day=>day.kind==='template'&&day.templateId===mostRecent.templateId);if(idx>=0)nextIndex=(idx+1)%target.days.length;}
@@ -3743,6 +3745,87 @@ function macroTotalsForDate(date) {
   };
 }
 
+function renderPhaseInsights() {
+  const macroHost=$('#phaseMacroBars'),metricHost=$('#phasePerformanceCards');
+  if(!macroHost||!metricHost)return;
+  const program=activeProgram(state.programs);
+  const context=$('#phaseMacroContext'),analysis=$('#phasePerformanceAssessment');
+  const metricsContext=$('#phasePerformanceContext'),form=$('#phaseGoalsForm');
+  if(!program){
+    context.textContent='Activate a programme to configure training-phase macro targets.';
+    macroHost.innerHTML='<p class="empty-state compact-empty">No active programme. Daily macro totals still work normally.</p>';
+    metricHost.innerHTML='';
+    metricsContext.textContent='No active programme selected.';
+    analysis.textContent='Activate a programme in Training Builder to establish the phase.';
+    if(form)form.querySelector('button[type="submit"]').disabled=true;
+    return;
+  }
+  if(form && form.dataset.programId!==program.id){
+    form.dataset.programId=program.id;
+    form.querySelector('button[type="submit"]').disabled=false;
+    const goals=program.phaseGoals||{};
+    form.elements.goal.value=goals.goal||'';
+    for(const key of ['calories','protein','carbs','fat'])form.elements[key].value=goals.macros?.[key]??'';
+    form.elements.weeklyKg.value=goals.weeklyKg??'';
+  }
+  const position=phaseMacroPosition({meals:state.meals,nutritionDays:state.nutritionDays,date:today(),goals:program.phaseGoals||{}});
+  context.textContent=program.name+' · '+goalLabel(program.phaseGoals?.goal)+
+    ' · Targets are programme-specific; imported daily targets are used only when no programme target exists.';
+  const labels={calories:['Calories','kcal'],protein:['Protein','g'],carbs:['Carbs','g'],fat:['Fat','g']};
+  macroHost.innerHTML=position.rows.map(row=>{
+    const [label,unit]=labels[row.key];const current=row.current,target=row.target;
+    if(current==null)return `<div class="phase-macro-row"><div><strong>${label}</strong><small>No logged data today</small></div></div>`;
+    const percent=target>0?100*current/target:0;
+    const comparison=target==null ? 'No phase target supplied' :
+      (row.delta<0 ? `${fmt(Math.abs(row.delta),0)} ${unit} under target` :
+       row.delta>0 ? `${fmt(row.delta,0)} ${unit} over target` : 'Exactly on target');
+    return `<div class="phase-macro-row phase-macro-${row.status}">
+      <div class="phase-macro-row-head"><strong>${label}</strong><span>${fmt(current,row.key==='calories'?0:1)} ${unit}${target!=null?` / ${fmt(target)} ${unit}`:''}</span></div>
+      <div class="phase-progress-track" role="img" aria-label="${label}: ${fmt(current)} ${unit}${target!=null?` of target ${fmt(target)}`:''}">
+        <span class="phase-progress-fill" style="width:${Math.min(100,Math.max(0,percent)).toFixed(1)}%"></span>
+      </div><small>${comparison}${target!=null?` · ${fmt(percent)}% · source: ${row.source}`:''}</small>
+    </div>`;
+  }).join('');
+  const result=phaseSummary({program,sessions:state.sessions,vitals:state.vitals,
+    bodyMeasurements:state.bodyMeasurements,meals:state.meals,nutritionDays:state.nutritionDays,date:today()});
+  metricsContext.textContent=`${program.name} · ${goalLabel(result.goal)} · phase from ${result.start} · ${result.phaseSessions} saved strength sessions`;
+  const tiles=[
+    ['Weight',result.lastWeight==null?'—':fmt(result.lastWeight,2)+' kg',
+      result.firstWeight!=null?`Starting ${fmt(result.firstWeight,2)} kg · ${result.weighIns} weigh-ins`:'No dated weigh-ins'],
+    ['Trend',result.weeklyKg==null?'—':(result.weeklyKg>0?'+':'')+fmt(result.weeklyKg,2)+' kg/week',
+      result.targetRate!=null?`User-planned magnitude ${fmt(result.targetRate,2)} kg/week`:'No planned weekly rate configured'],
+    ['Comparable lifts',result.medianStrengthChangePct==null?'—':(result.medianStrengthChangePct>0?'+':'')+fmt(result.medianStrengthChangePct,1)+'%',
+      `${result.comparableLifts} matched exercises · estimated 1RM median change`],
+    ['Fuel coverage',result.loggedMacroDays+' logged days',
+      `Avg ${result.averages.calories==null?'—':fmt(result.averages.calories)+' kcal'} on logged days only`]
+  ];
+  metricHost.innerHTML=tiles.map(([label,value,note])=>`<div class="metric-card"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(note)}</small></div>`).join('');
+  analysis.textContent=result.assessment+' Training output, weight and macros are correlated observations, not proof of fat loss or lean-mass gain.';
+}
+
+document.addEventListener('submit',async event=>{
+  if(event.target?.id!=='phaseGoalsForm')return;
+  event.preventDefault();
+  const form=event.target,program=activeProgram(state.programs);
+  if(!program){$('#phaseGoalsStatus').textContent='Activate a programme first.';return;}
+  const goals={goal:form.elements.goal.value||'',
+    macros:Object.fromEntries(['calories','protein','carbs','fat'].map(key=>[key,
+      form.elements[key].value.trim()===''?null:Number(form.elements[key].value)])),
+    weeklyKg:form.elements.weeklyKg.value.trim()===''?null:Number(form.elements.weeklyKg.value)};
+  if(Object.values(goals.macros).some(n=>n!=null&&(!Number.isFinite(n)||n<0))||
+      (goals.weeklyKg!=null&&(!Number.isFinite(goals.weeklyKg)||goals.weeklyKg<=0))){
+    $('#phaseGoalsStatus').textContent='Targets must be positive numbers; blank means not configured.';return;
+  }
+  const saved={...program,phaseGoals:goals,updatedAt:new Date().toISOString()};
+  await db.put('programs',saved);
+  Object.assign(program,saved);
+  if(state.currentSession&&state.currentSession.phaseProgramId===program.id){
+    state.currentSession.phaseGoalSnapshot=structuredClone(goals);persistDraft();
+  }
+  $('#phaseGoalsStatus').textContent='Phase targets saved to the active programme and available for Cloud sync.';
+  renderPhaseInsights();
+});
+
 function renderMacroStrip(draft = null) {
   const totals = macroTotalsForDate(today());
   if (draft) {
@@ -3756,6 +3839,7 @@ function renderMacroStrip(draft = null) {
   $('#macroFat').textContent = `${fmt(totals.fat, 1)} g`;
   $('#macroCalories').textContent = `${fmt(totals.calories)} kcal`;
   renderMacroGuidance();
+  renderPhaseInsights();
 }
 
 function macroRange(value, fallback = null) {
@@ -5644,6 +5728,7 @@ function renderMetrics() {
   renderSupplementMetrics();
   renderBenchmarkMetrics(progress, nutrition);
   renderWearableMetrics();
+  renderPhaseInsights();
 }
 
 function bodyMeasurementFromForm(form) {
