@@ -34,6 +34,13 @@
       </div>
 
 
+      <section id="macroCycleHome" class="panel macro-cycle-home" aria-label="Training phase and daily macro target">
+        <div class="panel-heading"><div><p class="eyebrow">Training cycle · nutrition</p><h3>Today’s fuel target</h3></div>
+          <button type="button" class="button button-ghost button-small" data-go="meals">Open macros</button></div>
+        <p id="macroCycleHomeStatus" class="medical-note">Checking active training cycle…</p>
+        <div id="macroCycleHomeValues" class="macro-cycle-home-values"></div>
+      </section>
+
       <section id="flowPanel" class="panel flow-panel" aria-label="Flow daily health and training overview">
         <div class="panel-heading">
           <div><p class="eyebrow">Daily signals · VANTAGE</p><h3>Flow</h3></div>
@@ -515,10 +522,17 @@
       <section id="phaseMacroPanel" class="panel phase-macro-panel" aria-label="Daily macros versus programme targets">
         <div class="panel-heading"><div><p class="eyebrow">Programme fuel · quick visual</p><h3>Today's macro targets</h3></div></div>
         <p id="phaseMacroContext" class="medical-note">Select an active programme to set phase targets.</p>
+        <div id="macroCycleRoadmap" class="macro-cycle-roadmap"></div>
+        <div class="data-actions macro-cycle-actions">
+          <button id="macroCycleInstallButton" type="button" class="button button-ghost">Link supplied 2026–27 cycle to active programme</button>
+          <button id="macroCycleAlignButton" type="button" class="button button-primary">Follow planned phase</button>
+        </div>
+        <p id="macroCycleActionStatus" class="medical-note" role="status" aria-live="polite"></p>
+        <p id="macroCycleAdvice" class="medical-note"></p>
         <div id="phaseMacroBars" class="phase-macro-bars"></div>
         <div class="phase-baseline-import">
-          <h4>Macro phase baseline · Markdown upload</h4>
-          <p>Import planned targets into the currently active programme. This does not replace daily macro logs, meals, vitals or workout history.</p>
+          <h4>Macro phase baseline · single or full roadmap .md</h4>
+          <p>Import one phase or all three baselines from the supplied Markdown. A full roadmap links targets to the programme by goal and workout/rest day without changing meal logs, vitals or workout history.</p>
           <div class="data-actions">
             <a class="button button-ghost button-wide" href="./VANTAGE_MACRO_PHASE_BASELINE.md" download="VANTAGE_MACRO_PHASE_BASELINE.md">Download blank baseline .md</a>
             <label class="button button-primary button-wide file-button">Upload phase baseline .md
