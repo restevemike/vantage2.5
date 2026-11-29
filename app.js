@@ -4804,7 +4804,13 @@ function openReplaceExerciseDialog(exerciseId) {
   const target = state.currentSession.exercises.find(item => item.id === exerciseId);
   if (!target) return;
   replaceExerciseTargetId = exerciseId;
-  $('#replaceExercisePrompt').textContent = `Replace ${target.name} for this session only. The normal routine will return next time.`;
+  const phase=activeProgram(state.programs);
+  const phaseRadio=$('#replaceExerciseScopePhase');
+  if(phaseRadio){phaseRadio.disabled=!phase;phaseRadio.checked=false;}
+  if($('#replaceExerciseScopeOnce'))$('#replaceExerciseScopeOnce').checked=true;
+  if($('#replaceExercisePhaseLabel'))$('#replaceExercisePhaseLabel').textContent=
+    phase ? 'For this training phase — '+phase.name : 'For this training phase (activate a programme first)';
+  $('#replaceExercisePrompt').textContent = `Replace ${target.name}. Choose whether to change just this workout or future sessions in the active programme.`;
   const filter = $('#replaceExerciseWorkoutFilter');
   const workoutTypes = [...new Set(state.exercises.map(item => item.workoutType).filter(Boolean))].sort();
   filter.innerHTML = '<option value="">All workout types</option>' + workoutTypes.map(item => `<option>${escapeHtml(item)}</option>`).join('');
@@ -4820,6 +4826,9 @@ async function replaceExerciseForCurrentSession(targetId, replacement) {
   const index = session?.exercises?.findIndex(item => item.id === targetId) ?? -1;
   if (index < 0 || !replacement) return;
   const target = session.exercises[index];
+  const phase=activeProgram(state.programs);
+  const persistent=Boolean($('#replaceExerciseScopePhase')?.checked && phase);
+  const originalSourceId=phaseOriginalSource(target);
   const hasMeaningfulLoggedData = (target.sets || []).some(set => Number(set.weightKg || 0) > 0 || Number(set.reps || 0) > 0 || set.failure || (set.notes || '').trim());
   if (hasMeaningfulLoggedData && !window.confirm(`Change ${target.name} to ${replacement.name} for today? The current set entries for ${target.name} will be replaced.`)) return;
 
@@ -4841,14 +4850,14 @@ async function replaceExerciseForCurrentSession(targetId, replacement) {
     lineNumber: target.lineNumber || index + 1,
     notes: replacement.notes || '',
     persistToTemplate: false,
-    collapsed: false,
+    collapsed: true,
     repeatedFromSessionId: findPreviousExercise(replacement)?.session?.id || null,
     sets: defaultSetsForExercise(replacement),
     symptom: null,
     sessionSubstitution: {
-      temporary: true,
+      temporary: !persistent, phase: persistent, phaseProgramId: persistent ? phase.id : null,
       originalExerciseSnapshot: originalSnapshot,
-      originalSourceExerciseId: originalSnapshot.sourceExerciseId || null,
+      originalSourceExerciseId: originalSourceId,
       originalName: originalSnapshot.name || '',
       originalMachineBrand: originalSnapshot.machineBrand || '',
       originalMachineModel: originalSnapshot.machineModel || '',
@@ -4858,12 +4867,18 @@ async function replaceExerciseForCurrentSession(targetId, replacement) {
       changedAt: new Date().toISOString()
     }
   };
+  if(persistent){
+    phase.phaseSubstitutions={...(phase.phaseSubstitutions||{}),
+      [phaseReplacementKey(session.templateId,originalSourceId)]:replacement.id};
+    phase.updatedAt=new Date().toISOString();
+    await db.put('programs',structuredClone(phase));
+  }
   session.exercises.splice(index, 1, replacementExercise);
   persistDraft();
   $('#replaceExerciseDialog')?.close();
   replaceExerciseTargetId = null;
   renderWorkout();
-  toast(`${replacement.name} substituted for today; the template was not changed`);
+  toast(persistent ? `${replacement.name} saved for this programme phase` : `${replacement.name} substituted for this workout only`);
 }
 
 function renderExercisePicker() {
