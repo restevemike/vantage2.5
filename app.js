@@ -18,7 +18,7 @@ import { mediaHashAudit, roleContentValidation, ocrValidationState, ocrMediaAuth
 import { detectHistoricalMarkdown } from './historical-import.js?v=1.6.1';
 import { builtInExerciseLibrary, exerciseCatalogueSummary } from './exercise-catalogue.js?v=1.6.1';
 import { DEFAULT_FEATURE_FLAGS, PROGRAM_PRESETS, HDM_EXTENDED_META, HDM_EXTENDED_SCHEDULE, hdmTransitionGate, normaliseFeatureFlags, activeProgram, nextProgramSlot, advanceProgramProgress, programPresetById } from './programs.js?v=1.6.1';
-import { goalLabel, phaseMacroPosition, phaseSummary, phaseMacroWeeks } from './phase-insights.js?v=1.6.7';
+import { goalLabel, targetNumber, phaseMacroPosition, phaseSummary, phaseMacroWeeks } from './phase-insights.js?v=1.6.7';
 import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.7';
 import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, goalPhase, cycleDayForDate, resolveMacroCycle } from './macro-cycle-plan.js?v=1.6.7';
 
@@ -1927,8 +1927,30 @@ function renderReadinessCard(node, result, hasData = true) {
   message.textContent = hasData ? result.message : 'The decision updates as you type.';
 }
 
+function renderMacroCycleHome() {
+  const host=$('#macroCycleHomeValues'),status=$('#macroCycleHomeStatus'),panel=$('#macroCycleHome');
+  if(!host||!status||!panel)return;
+  const program=activeProgram(state.programs);
+  const todayTarget=baselineTargetsForDate(program,today());
+  const plan=todayTarget.cycle;
+  if(!program||!plan?.enabled||!plan.phase||!plan.targets){
+    host.innerHTML='';
+    status.textContent='Activate the Extended Hybrid Heavy Duty programme, or link the three-phase baseline in Meals.';
+    return;
+  }
+  const kind=todayTarget.kind==='training'?'Resistance training':
+    todayTarget.kind==='rest'?'Rest / recovery / LISS':'Unclassified · neutral target';
+  const target=plan.targets;
+  status.textContent=goalLabel(todayTarget.goals.goal)+' · '+kind+
+    ' · '+(todayTarget.label||'schedule not available')+
+    ' · '+(plan.goalInfo.mode==='manual'?'manual goal':'planned phase');
+  host.innerHTML=[['Calories',fmt(target.calories)+' kcal'],['Protein',fmt(target.protein)+' g'],
+      ['Carbs',fmt(target.carbs)+' g'],['Fat',fmt(target.fat)+' g']]
+    .map(([label,value])=>'<span><small>'+escapeHtml(label)+'</small><strong>'+escapeHtml(value)+'</strong></span>').join('');
+}
 function renderDashboard() {
   $('#todayLabel').textContent = localDateLabel(today());
+  renderMacroCycleHome();
   const vitals = latestVitals();
   const result = calculateReadiness(vitals || {});
   const card = $('#readinessCard');
