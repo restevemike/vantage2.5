@@ -3911,7 +3911,7 @@ document.addEventListener('submit',async event=>{
   event.preventDefault();
   const form=event.target,program=activeProgram(state.programs);
   if(!program){$('#phaseGoalsStatus').textContent='Activate a programme first.';return;}
-  const goals={goal:form.elements.goal.value||'',
+  const goals={...(program.phaseGoals||{}),goal:form.elements.goal.value||'',
     macros:Object.fromEntries(['calories','protein','carbs','fat'].map(key=>[key,
       form.elements[key].value.trim()===''?null:Number(form.elements[key].value)])),
     weeklyKg:form.elements.weeklyKg.value.trim()===''?null:Number(form.elements.weeklyKg.value)};
