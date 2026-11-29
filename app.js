@@ -19,7 +19,8 @@ import { detectHistoricalMarkdown } from './historical-import.js?v=1.6.1';
 import { builtInExerciseLibrary, exerciseCatalogueSummary } from './exercise-catalogue.js?v=1.6.1';
 import { DEFAULT_FEATURE_FLAGS, PROGRAM_PRESETS, HDM_EXTENDED_META, HDM_EXTENDED_SCHEDULE, hdmTransitionGate, normaliseFeatureFlags, activeProgram, nextProgramSlot, advanceProgramProgress, programPresetById } from './programs.js?v=1.6.1';
 import { goalLabel, phaseMacroPosition, phaseSummary, phaseMacroWeeks } from './phase-insights.js?v=1.6.7';
-import { parsePhaseBaselineMarkdown } from './phase-baseline.js?v=1.6.7';
+import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.7';
+import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, cycleDayForDate, resolveMacroCycle } from './macro-cycle-plan.js?v=1.6.7';
 
 const APP_VERSION = '1.6.7';
 let vitalsFormDirty = false;
@@ -3748,23 +3749,28 @@ function macroTotalsForDate(date) {
 
 let pendingPhaseBaseline=null;
 function dayClassification(date) {
-  const current=state.currentSession;
-  if(current?.date===date&&!isRestDaySession(current))return 'training';
-  const rows=state.sessions.filter(session=>session.date===date);
-  if(rows.some(session=>!isRestDaySession(session)))return 'training';
-  if(rows.some(session=>isRestDaySession(session)))return 'rest';
-  return null;
+  return cycleDayForDate({date,program:activeProgram(state.programs),sessions:state.sessions,
+    draft:state.currentSession,templates:state.templates}).kind;
 }
 function baselineTargetsForDate(program,date) {
-  const goals=program?.phaseGoals||{};
+  const cycle=resolveMacroCycle({program,date,sessions:state.sessions,
+    draft:state.currentSession,templates:state.templates});
+  const saved=program?.phaseGoals||{};
+  if(cycle.enabled&&cycle.targets) {
+    const neutral=cycle.targetType==='dailyTargets'&&program?.macroPhaseMode==='manual'&&
+      saved.goal===cycle.goalInfo.goal&&saved.manualDailyTargets
+      ? {...cycle.targets,...Object.fromEntries(Object.entries(saved.macros||{}).filter(([,v])=>v!=null))}
+      : cycle.targets;
+    return {kind:cycle.day.kind,source:cycle.day.source,label:cycle.day.label,cycle,
+      goals:{...saved,goal:cycle.goalInfo.goal,macros:neutral}};
+  }
   const kind=dayClassification(date);
-  const override=kind==='training' ? goals.trainingDayTargets :
-    kind==='rest' ? goals.restDayTargets : null;
-  return {kind,goals:{...goals,macros:{
-    ...(goals.macros||{}),
-    ...Object.fromEntries(Object.entries(override||{}).filter(([,v])=>v!=null))
-  }}};
+  const override=kind==='training'?saved.trainingDayTargets:kind==='rest'?saved.restDayTargets:null;
+  return {kind,source:'legacy programme',label:'',cycle,
+    goals:{...saved,macros:{...(saved.macros||{}),
+      ...Object.fromEntries(Object.entries(override||{}).filter(([,v])=>v!=null))}}};
 }
+
 document.addEventListener('change',async event=>{
   if(event.target?.id!=='phaseBaselineInput')return;
   const file=event.target.files?.[0];
