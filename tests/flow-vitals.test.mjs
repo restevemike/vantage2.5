@@ -51,3 +51,31 @@ test('BP OCR: numeric-only guess requires human review', () => {
  assert.deepEqual(result.values,{systolic:120,diastolic:96,pulse:55});
  assert.ok(result.warnings.some(warning=>warning.includes('guessed')));
 });
+
+test('cuff BPM after the numerical pulse is recognised', () => {
+ const v=parseVitalsScreenText('SYS 122 DIA 81 58 BPM','bp').values;
+ assert.deepEqual(v,{systolic:122,diastolic:81,pulse:58});
+});
+test('cuff pulse supports PR and heart symbols', () => {
+ for(const label of ['PR 57','♥ 57','57 ♥','HR 57','PULSE 57']) {
+  const v=parseVitalsScreenText('SYS 120 DIA 78 '+label,'bp').values;
+  assert.deepEqual(v,{systolic:120,diastolic:78,pulse:57},label);
+ }
+});
+test('cuff pulse can appear on a separate row below /min label', () => {
+ const v=parseVitalsScreenText('SYS 121 DIA 80\nPUL /min\n59','bp').values;
+ assert.deepEqual(v,{systolic:121,diastolic:80,pulse:59});
+});
+test('label-free third number is a review-only pulse suggestion', () => {
+ const v=parseVitalsScreenText('SYS 121 DIA 80 58','bp');
+ assert.deepEqual(v.values,{systolic:121,diastolic:80,pulse:58});
+ assert.ok(v.warnings.some(w=>w.toLowerCase().includes('third number')));
+});
+test('cuff OCR does not infer a pulse from a date/time', () => {
+ const v=parseVitalsScreenText('SYS 121 DIA 80 07:35 58','bp');
+ assert.equal(v.values.pulse,undefined);
+});
+test('cuff pulse remains separate from NOOP RHR', () => {
+ const v=parseVitalsScreenText('SYS 121 DIA 80 PUL 59','bp');
+ assert.deepEqual(Object.keys(v.values).sort(),['diastolic','pulse','systolic']);
+});
