@@ -90,12 +90,29 @@ async function recognise(cfg) {
       return {text:item.text||"",confidence:Number(item.confidence||0),parsed,score:score(parsed,cfg,item.confidence)};
     }).sort((a,b)=>b.score-a.score);
     const best=candidates[0]||{text:"",confidence:0,parsed:parseVitalsScreenText("",cfg.kind),score:0};
+    // The two OCR passes can each read different parts of a cuff display.
+    // Keep the best SYS/DIA pair, but recover an explicitly labelled pulse
+    // from another pass when the selected candidate missed it.
+    if (cfg.kind==="bp" && best.parsed.values.pulse==null && best.parsed.values.systolic!=null && best.parsed.values.diastolic!=null) {
+      const pulseFromOther=candidates.slice(1).find(candidate=>
+        candidate.parsed.values.pulse!=null &&
+        /\\b(?:PUL(?:SE)?|BPM|PR|HEART\\s*RATE|HR)\\b|[♥❤♡]|\\/\\s*min\\b/i.test(candidate.text) &&
+        (candidate.parsed.values.systolic==null || candidate.parsed.values.systolic===best.parsed.values.systolic) &&
+        (candidate.parsed.values.diastolic==null || candidate.parsed.values.diastolic===best.parsed.values.diastolic)
+      );
+      if(pulseFromOther){
+        best.parsed.values.pulse=pulseFromOther.parsed.values.pulse;
+        best.parsed.warnings.push("Pulse recovered from the alternate OCR pass; verify the BPM on the cuff before confirmation.");
+      }
+    }
     current.recognized=best;
     get(cfg,"Raw").textContent=best.text||"(No readable text found)";
     showReview(cfg,best.parsed);
     const matches=Object.keys(best.parsed.values).length;
     status.textContent=matches ?
-      cfg.name+" OCR found "+matches+" value(s) ("+Math.round(best.confidence)+"% text confidence). Confirm each field against the screenshot." :
+      cfg.name+" OCR found "+matches+" value(s) ("+Math.round(best.confidence)+"% text confidence). "+
+      (cfg.kind==="bp" && best.parsed.values.pulse==null ? "SYS/DIA recognised, but cuff pulse/BPM needs manual confirmation. " : "")+
+      "Confirm each field against the screenshot." :
       "OCR did not recognise the values. The review fields remain editable: enter what you see and confirm.";
   } catch(error) {
     if(sessions.get(cfg.kind)!==current)return;
