@@ -1362,3 +1362,34 @@ html.exercise-drag-active, body.exercise-drag-active { user-select: none; }
 #vitalsForm input.flow-ocr-confirmed-input { border-color:var(--green);background:rgba(99,200,138,.10);box-shadow:0 0 0 1px var(--green);font-weight:750; }
 .flow-ocr-confirmed-tag { display:block;margin:6px 0 0;color:var(--green);font-size:.76rem;font-weight:700;line-height:1.35; }
 @media(max-width:380px) { .flow-ocr-review { grid-template-columns:1fr; } }
+
+/* VANTAGE phase goal and performance quick views */
+.phase-scope-options { display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;margin:12px 0;background:var(--surface-2); }
+.phase-scope-options legend { font-weight:700;padding:0 6px; }
+.phase-scope-options label { display:flex;align-items:center;gap:8px;padding:7px 0;cursor:pointer; }
+.phase-scope-options input { flex:none; }
+.phase-macro-panel { display:grid;gap:14px; }
+.phase-macro-bars { display:grid;gap:12px; }
+.phase-macro-row { padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2); }
+.phase-macro-row-head { display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px; }
+.phase-macro-row-head span { font-weight:650;font-variant-numeric:tabular-nums; }
+.phase-macro-row small { display:block;color:var(--muted);margin-top:5px;font-size:.76rem; }
+.phase-progress-track { width:100%;height:10px;margin:10px 0 3px;overflow:hidden;border-radius:50px;background:rgba(127,127,127,.23); }
+.phase-progress-fill { display:block;height:100%;background:var(--accent);border-radius:inherit; }
+.phase-macro-under .phase-progress-fill { background:var(--amber); }
+.phase-macro-over .phase-progress-fill { background:var(--amber); }
+.phase-macro-near .phase-progress-fill { background:var(--green); }
+.phase-baseline-import { display:grid;gap:10px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--surface-2); }
+.phase-baseline-import h4,.phase-baseline-import p { margin:0; }
+.phase-baseline-preview { max-height:330px;overflow-y:auto;display:grid;gap:8px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface); }
+.phase-baseline-preview p { margin:0;font-size:.83rem;line-height:1.5;overflow-wrap:anywhere; }
+.phase-goals-details { border-top:1px solid var(--line);padding-top:10px; }
+.phase-goals-details > summary { cursor:pointer;font-weight:700; }
+.phase-goals-details form { margin-top:14px; }
+.phase-assessment { padding:12px;border:1px solid var(--line);border-radius:12px;line-height:1.5; }
+.phase-week-row { display:grid;gap:4px;padding:12px 0;border-bottom:1px solid var(--line); }
+.phase-week-row span { color:var(--muted);font-size:.84rem; }
+.workout-noop-synced { display:grid;gap:9px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--surface-2); }
+.workout-noop-synced p { margin:0;color:var(--muted);line-height:1.45; }
+.workout-noop-synced .metric-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px; }
+@media(min-width:650px) { .workout-noop-synced .metric-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
