@@ -6966,6 +6966,11 @@ function bindEvents() {
     const count = Number(detail.downloaded || 0) + Number(detail.deleted || 0);
     if (count > 0) toast(`Cloud update applied · ${count} local change${count === 1 ? '' : 's'}`);
   });
+  window.addEventListener('vantage-noop-hr-summary', event => {
+    if(!state.currentSession || state.currentSession.id!==event.detail?.sessionId || !event.detail?.summary)return;
+    state.currentSession.noopSyncedHr=structuredClone(event.detail.summary);
+    persistDraft();
+  });
   window.addEventListener('vantage-noop-live-summary', event => {
     if (!state.currentSession || !event.detail?.summary) return;
     const hr = event.detail;
