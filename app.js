@@ -3865,6 +3865,31 @@ document.addEventListener('click',async event=>{
   renderPhaseInsights();renderMacroGuidance();
 });
 
+function renderMacroCycleRoadmap(program,resolved){
+  const host=$('#macroCycleRoadmap'),status=$('#macroCycleActionStatus');
+  if(!host)return;
+  const cycle=resolved?.cycle;
+  if(!program || !cycle?.enabled){
+    host.innerHTML='<p class="medical-note">The 2026–27 roadmap is available for the Extended Hybrid Heavy Duty programme. Activate that programme, or upload the three-phase Markdown into another active programme.</p>';
+    return;
+  }
+  const phases=cycle.plan;
+  const source=program.macroCycleSource||'Built in from the supplied 29 Nov 2026 baseline';
+  const selected=cycle.goalInfo.goal,planned=cycle.goalInfo.scheduledGoal;
+  const selectedNote=selected&&planned&&selected!==planned
+    ? '<p class="macro-cycle-mismatch">Manual goal differs from the calendar. The selected goal remains authoritative; tap Follow planned phase to return to the roadmap.</p>' : '';
+  const rows=phases.map(phase=>{
+    const active=phase.goal===selected,calendar=phase.goal===planned;
+    return '<div class="macro-cycle-phase'+(active?' macro-cycle-phase-active':'')+'">'+
+      '<strong>'+escapeHtml(phase.name)+(active?' · active goal':'')+'</strong>'+
+      '<span>'+escapeHtml(phase.startDate)+' to '+escapeHtml(phase.endDate)+(calendar?' · calendar phase':'')+'</span>'+
+      '<small>Lift '+fmt(phase.trainingDayTargets.calories)+' kcal · Rest/LISS '+fmt(phase.restDayTargets.calories)+' kcal</small></div>';
+  }).join('');
+  host.innerHTML='<p class="medical-note">Source: '+escapeHtml(source)+'. Goal: '+escapeHtml(goalLabel(selected))+
+    ' ('+escapeHtml(cycle.goalInfo.mode)+'). Planned dates only suggest a phase; they do not overwrite historical data.</p>'+
+    selectedNote+'<div class="macro-cycle-phase-grid">'+rows+'</div>';
+  if(status&&status.textContent==='')status.textContent='Targets remain starting baselines. Review 7–14 day trends before adjusting food.';
+}
 function renderPhaseInsights() {
   const macroHost=$('#phaseMacroBars'),metricHost=$('#phasePerformanceCards');
   if(!macroHost||!metricHost)return;
@@ -3877,26 +3902,42 @@ function renderPhaseInsights() {
     metricHost.innerHTML='';
     metricsContext.textContent='No active programme selected.';
     analysis.textContent='Activate a programme in Training Builder to establish the phase.';
+    renderMacroCycleRoadmap(null,null);
     if(form)form.querySelector('button[type="submit"]').disabled=true;
     return;
   }
-  if(form && form.dataset.programId!==program.id){
+  const dayTargets=baselineTargetsForDate(program,today());
+  const selectedPhase=dayTargets.cycle?.phase;
+  if(form && (form.dataset.programId!==program.id || form.dataset.displayGoal!==(dayTargets.goals.goal||'')) &&
+      !form.contains(document.activeElement)){
     form.dataset.programId=program.id;
+    form.dataset.displayGoal=dayTargets.goals.goal||'';
     form.querySelector('button[type="submit"]').disabled=false;
     const goals=program.phaseGoals||{};
-    form.elements.goal.value=goals.goal||'';
-    for(const key of ['calories','protein','carbs','fat'])form.elements[key].value=goals.macros?.[key]??'';
-    form.elements.weeklyKg.value=goals.weeklyKg??'';
+    form.elements.goal.value=dayTargets.goals.goal||'';
+    const base=selectedPhase?.dailyTargets||goals.macros||{};
+    for(const key of ['calories','protein','carbs','fat'])form.elements[key].value=base?.[key]??'';
+    form.elements.weeklyKg.value=selectedPhase?.weeklyKg??goals.weeklyKg??'';
   }
-  const dayTargets=baselineTargetsForDate(program,today());
+  renderMacroCycleRoadmap(program,dayTargets);
   const position=phaseMacroPosition({meals:state.meals,nutritionDays:state.nutritionDays,date:today(),goals:dayTargets.goals});
-  context.textContent=program.name+' · '+goalLabel(program.phaseGoals?.goal)+
-    ' · '+(dayTargets.kind==='training'?'Training-day targets':dayTargets.kind==='rest'?'Rest-day targets':'Unclassified day: default daily targets')+
-    ' · imported daily macro targets are fallback values.';
+  const activeKind=dayTargets.kind==='training'?'Resistance-training day':
+    dayTargets.kind==='rest'?'Recovery / rest / LISS-only day':'Day type not known (neutral fallback)';
+  context.textContent=program.name+' · '+goalLabel(dayTargets.goals.goal)+
+    ' · '+activeKind+' · '+(dayTargets.label||dayTargets.source||'')+
+    ' · baseline '+(selectedPhase?.startDate||'manual programme')+
+    ' · programme target takes priority over daily file target.';
+  const cycleAdvice=$('#macroCycleAdvice');
+  if(cycleAdvice){
+    const notes=dayTargets.cycle?.suggestions||[];
+    cycleAdvice.textContent=notes.length?notes.join(' ') :
+      'Protein remains the stable anchor. Prioritise carbs around higher-output lifts; avoid changing the baseline from a single weigh-in.';
+  }
   const labels={calories:['Calories','kcal'],protein:['Protein','g'],carbs:['Carbs','g'],fat:['Fat','g']};
   macroHost.innerHTML=position.rows.map(row=>{
     const [label,unit]=labels[row.key];const current=row.current,target=row.target;
-    if(current==null)return `<div class="phase-macro-row"><div><strong>${label}</strong><small>No logged data today</small></div></div>`;
+    if(current==null)return `<div class="phase-macro-row"><div><strong>${label}</strong>
+      <small>Not logged today · ${target==null?'No target set':'Planned '+fmt(target)+' '+unit}</small></div></div>`;
     const percent=target>0?100*current/target:0;
     const comparison=target==null ? 'No phase target supplied' :
       (row.delta<0 ? `${fmt(Math.abs(row.delta),0)} ${unit} under target` :
@@ -3908,7 +3949,11 @@ function renderPhaseInsights() {
       </div><small>${comparison}${target!=null?` · ${fmt(percent)}% · source: ${row.source}`:''}</small>
     </div>`;
   }).join('');
-  const result=phaseSummary({program,sessions:state.sessions,vitals:state.vitals,
+  const analysisProgram=selectedPhase?
+    {...program,phaseStartedAt:selectedPhase.startDate,
+      phaseGoals:{...(program.phaseGoals||{}),goal:dayTargets.goals.goal,
+        startingWeightKg:selectedPhase.startingWeightKg,weeklyKg:selectedPhase.weeklyKg}}:program;
+  const result=phaseSummary({program:analysisProgram,sessions:state.sessions,vitals:state.vitals,
     bodyMeasurements:state.bodyMeasurements,meals:state.meals,nutritionDays:state.nutritionDays,date:today()});
   metricsContext.textContent=`${program.name} · ${goalLabel(result.goal)} · phase from ${result.start} · ${result.phaseSessions} saved strength sessions`;
   const tiles=[
@@ -3927,7 +3972,9 @@ function renderPhaseInsights() {
   ];
   metricHost.innerHTML=tiles.map(([label,value,note])=>`<div class="metric-card"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(note)}</small></div>`).join('');
   analysis.textContent=result.assessment+' Training output, weight and macros are correlated observations, not proof of fat loss or lean-mass gain.';
-  const weekly=phaseMacroWeeks({program,meals:state.meals,nutritionDays:state.nutritionDays,sessions:state.sessions,date:today()});
+  const weekly=phaseMacroWeeks({program:analysisProgram,meals:state.meals,nutritionDays:state.nutritionDays,
+    sessions:state.sessions,date:today(),
+    dayTargetResolver:day=>baselineTargetsForDate(program,day).goals.macros});
   const weeklyTarget=$('#phaseMacroTrendRows');
   if(weeklyTarget){
     weeklyTarget.innerHTML=weekly.length ?
