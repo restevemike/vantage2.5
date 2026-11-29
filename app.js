@@ -2014,6 +2014,40 @@ function modeLabel(mode) {
   return ({ normal: 'Normal', deload: 'Deload', 'bp-watch': 'BP watch', 'recovery-watch': 'Recovery watch' })[mode] || mode;
 }
 
+function phaseReplacementKey(templateId,sourceExerciseId) {
+  return String(templateId||"")+"::"+String(sourceExerciseId||"");
+}
+function phaseOriginalSource(exercise) {
+  return exercise?.sessionSubstitution?.originalSourceExerciseId || exercise?.sourceExerciseId || null;
+}
+function applyActivePhaseSubstitutions(session) {
+  const program=activeProgram(state.programs);
+  if(!program||!session?.exercises?.length)return session;
+  const overrides=program.phaseSubstitutions||{};
+  session.phaseProgramId=program.id;
+  session.phaseGoalSnapshot=program.phaseGoals?structuredClone(program.phaseGoals):null;
+  session.exercises=session.exercises.map(exercise=>{
+    const originalId=phaseOriginalSource(exercise);
+    const replacementId=overrides[phaseReplacementKey(session.templateId,originalId)];
+    const replacement=state.exercises.find(item=>item.id===replacementId);
+    if(!replacement||replacement.id===originalId)return exercise;
+    return {...exercise,sourceExerciseId:replacement.id,name:replacement.name,
+      aliases:[...new Set(replacement.aliases||[])],
+      machineBrand:replacement.machineBrand||"",machineModel:replacement.machineModel||"",
+      variation:replacement.variation||"",movementPattern:replacement.movementPattern||"",
+      coreExercise:replacement.coreExercise||replacement.name||"",
+      comparisonStreamId:replacement.comparisonStreamId||canonicalExerciseIdentity(replacement),
+      notes:replacement.notes||"",temporarySubstitution:true,persistToTemplate:false,collapsed:true,
+      sets:defaultSetsForExercise(replacement),
+      sessionSubstitution:{temporary:false,phase:true,originalSourceExerciseId:originalId,
+        originalName:exercise.name,originalExerciseSnapshot:structuredClone(exercise),
+        replacementSourceExerciseId:replacement.id,replacementName:replacement.name,
+        phaseProgramId:program.id,changedAt:new Date().toISOString()}
+    };
+  });
+  return session;
+}
+
 function createSessionFromTemplate(template, mode) {
   const startedAt = new Date().toISOString();
   const sessionDate = localDateInZone(startedAt) || today();
@@ -2079,7 +2113,7 @@ function createSessionFromTemplate(template, mode) {
   }
   const modeRpeAdjustment = mode === 'deload' ? -2 : (mode === 'bp-watch' || mode === 'recovery-watch' ? -1 : 0);
   const previousTemplateSession = findPreviousTemplateSession(template);
-  return {
+  const strengthSession = {
     ...base,
     previousSessionId: previousTemplateSession?.id || null,
     workoutHrSummary: { hrSource: 'strap', hrZones: {} },
@@ -2107,7 +2141,7 @@ function createSessionFromTemplate(template, mode) {
         unilateral: previousExercise?.unilateral ?? item.unilateral ?? null,
         loadConvention: previousExercise?.loadConvention || item.loadConvention || '',
         comparisonStreamId: previousExercise?.comparisonStreamId || item.comparisonStreamId || '',
-        temporarySubstitution: false,
+        temporarySubstitution: false, collapsed: true,
         comparisonHistoryInvalidated: item.comparisonHistoryInvalidated === true,
         identityCorrectedAt: item.identityCorrectedAt || null,
         identityCorrectionSource: item.identityCorrectionSource || null,
@@ -2127,6 +2161,7 @@ function createSessionFromTemplate(template, mode) {
       };
     })
   };
+  return applyActivePhaseSubstitutions(strengthSession);
 }
 
 function persistDraft() {
@@ -2139,6 +2174,7 @@ function loadDraft() {
     const draft = JSON.parse(localStorage.getItem(DRAFT_KEY));
     if (draft?.id) {
       for (const exercise of draft.exercises || []) {
+        if (exercise.collapsed == null) exercise.collapsed = true;
         if (/^dumbbell lateral raise$/i.test(exercise.name || '')) {
           exercise.aliases = [...new Set([...(exercise.aliases || []), exercise.name])];
           exercise.name = 'Lateral raise';
