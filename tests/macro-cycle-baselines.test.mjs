@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MACRO_CYCLE_PHASES,isCycleProgramme,plannedPhase,goalPhase,activeGoalForDate,cycleDayForDate,resolveMacroCycle} from '../macro-cycle-plan.js';
+import {MACRO_CYCLE_PHASES,isCycleProgramme,plannedPhase,goalPhase,activeGoalForDate,cycleDayForDate,resolveMacroCycle,cycleAdjustmentReview} from '../macro-cycle-plan.js';
 import {parsePhaseBaselinePlanMarkdown} from '../phase-baseline.js';
 import {phaseMacroPosition,phaseMacroWeeks} from '../phase-insights.js';
 const programme={id:'hdm-ext',name:'Extended Hybrid Heavy Duty · Maintenance → Lean Mass',days:[]};
@@ -90,4 +90,18 @@ test('three baseline fences can be imported as a roadmap without touching a prog
  assert.equal(parsed.phases[0].endDate,'2026-12-06');
  assert.equal(parsed.phases[1].startDate,'2026-12-07');
  assert.equal(parsed.phases[2].endDate,'2027-07-11');
+});
+
+test('coaching adjustments are evidence gated and never mutate programme targets',()=>{
+ const baseline=goalPhase('lean').trainingDayTargets;
+ const shallow=cycleAdjustmentReview({goal:'lean',phaseDays:4,loggedMacroDays:0,weighIns:1,weeklyKg:0});
+ assert.equal(shallow.status,'building');
+ const flagged=cycleAdjustmentReview({goal:'lean',phaseDays:17,loggedMacroDays:12,
+   weighIns:5,weeklyKg:-0.05,comparableLifts:3,medianStrengthChangePct:-1.5});
+ assert.equal(flagged.status,'review');
+ assert.ok(flagged.message.includes('+100–150'));
+ const cut=cycleAdjustmentReview({goal:'cut',phaseDays:18,loggedMacroDays:11,
+   weighIns:5,weeklyKg:0.06});
+ assert.equal(cut.status,'review');
+ assert.deepEqual(goalPhase('lean').trainingDayTargets,baseline);
 });
