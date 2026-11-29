@@ -18,7 +18,7 @@ import { mediaHashAudit, roleContentValidation, ocrValidationState, ocrMediaAuth
 import { detectHistoricalMarkdown } from './historical-import.js?v=1.6.1';
 import { builtInExerciseLibrary, exerciseCatalogueSummary } from './exercise-catalogue.js?v=1.6.1';
 import { DEFAULT_FEATURE_FLAGS, PROGRAM_PRESETS, HDM_EXTENDED_META, HDM_EXTENDED_SCHEDULE, hdmTransitionGate, normaliseFeatureFlags, activeProgram, nextProgramSlot, advanceProgramProgress, programPresetById } from './programs.js?v=1.6.1';
-import { goalLabel, phaseMacroPosition, phaseSummary } from './phase-insights.js?v=1.6.7';
+import { goalLabel, phaseMacroPosition, phaseSummary, phaseMacroWeeks } from './phase-insights.js?v=1.6.7';
 import { parsePhaseBaselineMarkdown } from './phase-baseline.js?v=1.6.7';
 
 const APP_VERSION = '1.6.6';
@@ -3883,6 +3883,23 @@ function renderPhaseInsights() {
   ];
   metricHost.innerHTML=tiles.map(([label,value,note])=>`<div class="metric-card"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(note)}</small></div>`).join('');
   analysis.textContent=result.assessment+' Training output, weight and macros are correlated observations, not proof of fat loss or lean-mass gain.';
+  const weekly=phaseMacroWeeks({program,meals:state.meals,nutritionDays:state.nutritionDays,sessions:state.sessions,date:today()});
+  const weeklyTarget=$('#phaseMacroTrendRows');
+  if(weeklyTarget){
+    weeklyTarget.innerHTML=weekly.length ?
+      weekly.slice(-8).map(row=>{
+        const delta=row.caloriesDifference;
+        const difference=delta==null?'No calorie target':(delta>0?'+':'')+fmt(delta)+' kcal vs plan';
+        const p=row.actual.protein==null?'—':fmt(row.actual.protein);
+        const target=row.targets.protein==null?'—':fmt(row.targets.protein);
+        return `<div class="phase-week-row">
+          <strong>Week ${row.index} · ${escapeHtml(row.startDate)}</strong>
+          <span>${row.loggedDays}/7 days logged · avg ${row.actual.calories==null?'—':fmt(row.actual.calories)} kcal</span>
+          <span>${escapeHtml(difference)} · protein ${p} / ${target} g</span>
+        </div>`;
+      }).join('') : '<p class="empty-state compact-empty">Add daily macro logs to build a phase trend.</p>';
+  }
+
 }
 
 document.addEventListener('submit',async event=>{
