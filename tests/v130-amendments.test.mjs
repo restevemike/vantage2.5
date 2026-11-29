@@ -58,5 +58,6 @@ test('Alex macro files retain targets and coaching notes', () => {
   assert.deepEqual(parsed.targets.protein, {min:190,max:220});
   assert.deepEqual(parsed.coachingNotes, ['Carbs are low for leg day.']);
   assert.match(html, /What can I have next\?/);
-  assert.match(js, /Macro guidance unavailable/);
+  assert.match(js, /Macro targets not configured/);
+  assert.match(js, /No food intake is assumed/);
 });
