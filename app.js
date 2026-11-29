@@ -19,6 +19,7 @@ import { detectHistoricalMarkdown } from './historical-import.js?v=1.6.1';
 import { builtInExerciseLibrary, exerciseCatalogueSummary } from './exercise-catalogue.js?v=1.6.1';
 import { DEFAULT_FEATURE_FLAGS, PROGRAM_PRESETS, HDM_EXTENDED_META, HDM_EXTENDED_SCHEDULE, hdmTransitionGate, normaliseFeatureFlags, activeProgram, nextProgramSlot, advanceProgramProgress, programPresetById } from './programs.js?v=1.6.1';
 import { goalLabel, phaseMacroPosition, phaseSummary } from './phase-insights.js?v=1.6.7';
+import { parsePhaseBaselineMarkdown } from './phase-baseline.js?v=1.6.7';
 
 const APP_VERSION = '1.6.6';
 let vitalsFormDirty = false;
@@ -3745,6 +3746,85 @@ function macroTotalsForDate(date) {
   };
 }
 
+let pendingPhaseBaseline=null;
+function dayClassification(date) {
+  const current=state.currentSession;
+  if(current?.date===date&&!isRestDaySession(current))return 'training';
+  const rows=state.sessions.filter(session=>session.date===date);
+  if(rows.some(session=>!isRestDaySession(session)))return 'training';
+  if(rows.some(session=>isRestDaySession(session)))return 'rest';
+  return null;
+}
+function baselineTargetsForDate(program,date) {
+  const goals=program?.phaseGoals||{};
+  const kind=dayClassification(date);
+  const override=kind==='training' ? goals.trainingDayTargets :
+    kind==='rest' ? goals.restDayTargets : null;
+  return {kind,goals:{...goals,macros:{
+    ...(goals.macros||{}),
+    ...Object.fromEntries(Object.entries(override||{}).filter(([,v])=>v!=null))
+  }}};
+}
+document.addEventListener('change',async event=>{
+  if(event.target?.id!=='phaseBaselineInput')return;
+  const file=event.target.files?.[0];
+  const status=$('#phaseBaselineStatus'),preview=$('#phaseBaselinePreview'),button=$('#phaseBaselineConfirm');
+  pendingPhaseBaseline=null;button.disabled=true;preview.hidden=true;preview.replaceChildren();
+  if(!file)return;
+  if(file.size>500000){status.textContent='Phase baseline exceeds 500 KB.';return;}
+  try{
+    const raw=await file.text();
+    const parsed=parsePhaseBaselineMarkdown(raw);
+    const program=activeProgram(state.programs);
+    if(!program){status.textContent='Activate a programme in Training Builder before importing a phase baseline.';return;}
+    pendingPhaseBaseline={parsed,programId:program.id};
+    const nameCheck=parsed.name&&parsed.name.trim().toLowerCase()!==program.name.trim().toLowerCase();
+    const goals=parsed.phaseGoals;
+    const rows=[
+      ['Destination programme',program.name],
+      ['Phase start',parsed.phaseStartedAt],
+      ['Goal',goalLabel(goals.goal)],
+      ['Starting weight',goals.startingWeightKg==null?'Not set':goals.startingWeightKg+' kg'],
+      ['Weekly target magnitude',goals.weeklyKg==null?'Not set':goals.weeklyKg+' kg/week'],
+      ['Daily targets',Object.entries(goals.macros).map(([k,v])=>k+': '+(v??'unset')).join(' · ')],
+      ['Training-day overrides',Object.entries(goals.trainingDayTargets).filter(([,v])=>v!=null).map(([k,v])=>k+': '+v).join(' · ')||'None'],
+      ['Rest-day overrides',Object.entries(goals.restDayTargets).filter(([,v])=>v!=null).map(([k,v])=>k+': '+v).join(' · ')||'None']
+    ];
+    const warning=document.createElement('p');
+    warning.textContent=nameCheck ? 'Warning: this file names a different programme ('+parsed.name+'). Confirm carefully before importing.' :
+      'This will update the active programme baseline and phase settings, but not meals, vitals or workouts.';
+    preview.append(warning);
+    for(const [label,value] of rows){
+      const row=document.createElement('p');
+      const strong=document.createElement('strong');
+      strong.textContent=label+': ';row.append(strong,document.createTextNode(String(value)));preview.append(row);
+    }
+    preview.hidden=false;button.disabled=false;
+    status.textContent='Baseline validated. Review the preview before confirming.';
+  }catch(error){status.textContent='Cannot import baseline: '+String(error?.message||error);}
+});
+document.addEventListener('click',async event=>{
+  if(event.target?.id!=='phaseBaselineConfirm')return;
+  const status=$('#phaseBaselineStatus'),item=pendingPhaseBaseline;
+  const program=activeProgram(state.programs);
+  if(!item||!program||program.id!==item.programId){status.textContent='Programme changed. Re-upload and confirm the baseline.';return;}
+  if(item.parsed.name&&item.parsed.name.trim().toLowerCase()!==program.name.trim().toLowerCase()&&
+      !window.confirm('The file programme name does not match the active programme. Replace targets in '+program.name+' anyway?'))return;
+  const updated={...program,phaseStartedAt:item.parsed.phaseStartedAt,
+    phaseGoals:structuredClone(item.parsed.phaseGoals),updatedAt:new Date().toISOString()};
+  await db.put('programs',updated);
+  Object.assign(program,updated);
+  if(state.currentSession?.phaseProgramId===program.id){
+    state.currentSession.phaseGoalSnapshot=structuredClone(updated.phaseGoals);persistDraft();
+  }
+  pendingPhaseBaseline=null;$('#phaseBaselineConfirm').disabled=true;
+  $('#phaseBaselineInput').value='';
+  $('#phaseBaselinePreview').hidden=true;
+  $('#phaseGoalsForm').dataset.programId='';
+  status.textContent='Imported baseline into '+program.name+'. Existing meals, vitals and workouts were not changed.';
+  renderPhaseInsights();renderMacroGuidance();
+});
+
 function renderPhaseInsights() {
   const macroHost=$('#phaseMacroBars'),metricHost=$('#phasePerformanceCards');
   if(!macroHost||!metricHost)return;
@@ -3768,9 +3848,11 @@ function renderPhaseInsights() {
     for(const key of ['calories','protein','carbs','fat'])form.elements[key].value=goals.macros?.[key]??'';
     form.elements.weeklyKg.value=goals.weeklyKg??'';
   }
-  const position=phaseMacroPosition({meals:state.meals,nutritionDays:state.nutritionDays,date:today(),goals:program.phaseGoals||{}});
+  const dayTargets=baselineTargetsForDate(program,today());
+  const position=phaseMacroPosition({meals:state.meals,nutritionDays:state.nutritionDays,date:today(),goals:dayTargets.goals});
   context.textContent=program.name+' · '+goalLabel(program.phaseGoals?.goal)+
-    ' · Targets are programme-specific; imported daily targets are used only when no programme target exists.';
+    ' · '+(dayTargets.kind==='training'?'Training-day targets':dayTargets.kind==='rest'?'Rest-day targets':'Unclassified day: default daily targets')+
+    ' · imported daily macro targets are fallback values.';
   const labels={calories:['Calories','kcal'],protein:['Protein','g'],carbs:['Carbs','g'],fat:['Fat','g']};
   macroHost.innerHTML=position.rows.map(row=>{
     const [label,unit]=labels[row.key];const current=row.current,target=row.target;
