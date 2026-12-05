@@ -22,7 +22,9 @@ import { goalLabel, targetNumber, phaseMacroPosition, phaseSummary, phaseMacroWe
 import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.8';
 import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, goalPhase, cycleDayForDate, resolveMacroCycle, cycleAdjustmentReview } from './macro-cycle-plan.js?v=1.6.8';
 
-const APP_VERSION = '1.6.8';
+import { renderLegacy } from './legacy-review.js?v=1.6.9';
+
+const APP_VERSION = '1.6.9';
 let vitalsFormDirty = false;
 let loadedVitalsDate = null;
 // v1.3.10.6 hotfix: removed stale FTMS renderer calls after FTMS UI was removed from normal LISS.
@@ -1278,7 +1280,7 @@ function featureEnabled(key) {
 }
 
 function applyFeatureVisibility() {
-  const map = { meals:'macros', vitals:'vitals', recovery:'recovery', supplements:'supplements', metrics:'metrics', biolab:'bloodwork' };
+  const map = { meals:'macros', vitals:'vitals', recovery:'recovery', supplements:'supplements', metrics:'metrics', legacy:'metrics', biolab:'bloodwork' };
   for (const [screen, feature] of Object.entries(map)) {
     const enabled = featureEnabled(feature);
     document.querySelectorAll(`[data-nav="${screen}"]`).forEach(node => node.hidden = !enabled);
@@ -5997,6 +5999,7 @@ function renderMetrics() {
   renderBenchmarkMetrics(progress, nutrition);
   renderWearableMetrics();
   renderPhaseInsights();
+  if ($('#legacyScreen')?.classList.contains('active')) renderLegacy(state,today(),downloadBlob);
 }
 
 function bodyMeasurementFromForm(form) {
@@ -6029,6 +6032,7 @@ function renderAll() {
 }
 
 function showScreen(screen) {
+  if (screen === 'legacy') renderLegacy(state,today(),downloadBlob);
   if (screen === 'vitals' && !vitalsFormDirty) loadSavedVitalsIntoForm();
   $$('.screen').forEach(node => node.classList.toggle('active', node.dataset.screen === screen));
   let activeNav = null;
@@ -7845,7 +7849,7 @@ async function init() {
   setInterval(checkForLocalDayChange, 60000);
   window.addEventListener('focus', checkForLocalDayChange);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForLocalDayChange(); });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=1.6.8').catch(console.error);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=1.6.9').catch(console.error);
 }
 
 init().catch(error => {
