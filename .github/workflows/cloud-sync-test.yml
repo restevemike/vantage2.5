@@ -3,6 +3,8 @@ name: Test VANTAGE Cloud Sync
 on:
   push:
     branches: ["main", "feature/cloud-sync", "feature/cloud-sync-phase2b", "feature/cloud-sync-phase2c", "fix/auth-magic-link-v152", "fix/device-bootstrap-v153", "feature/cloud-tab-v154", "fix/cloud-vitals-pull-v155", "fix/navigation-bind-v156", "fix/vitals-readback-v157", "fix/v158-vitals-phone-persistence", "fix/v159-navigation-selector", "feature/noop-biometrics-bridge", "fix/v161-noop-navigation-visibility"]
+  pull_request:
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -18,3 +20,7 @@ jobs:
           node-version: "22"
       - name: Run VANTAGE test suite
         run: npm test
+      - name: Test mobile exercise substitution layout
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright-core
+          node tests/mobile-dialog-smoke.mjs
