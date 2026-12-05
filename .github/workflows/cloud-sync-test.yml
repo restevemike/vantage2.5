@@ -19,7 +19,11 @@ jobs:
         with:
           node-version: "22"
       - name: Run VANTAGE test suite
-        run: npm test
+        run: |
+          node --check app.js
+          node --check flow-vitals-ocr.js
+          node --check ocr-engine.js
+          npm test
       - name: Test mobile exercise substitution layout
         run: |
           npm install --no-save --no-package-lock --no-audit --no-fund playwright-core
