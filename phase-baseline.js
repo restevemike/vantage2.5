@@ -11,6 +11,14 @@ const numeric=(value,key,min,max)=>{
     throw new Error(key+" must be a number "+min+"–"+max+" or null.");
   return value;
 };
+function weeklyMagnitude(value,goal){
+  if(value==null||value==="")return null;
+  // Maintenance may be expressed as zero; a signed cut target is a direction,
+  // while the existing phase model stores an absolute magnitude.
+  if(typeof value==="number"&&value===0&&goal==="maintain")return null;
+  if(typeof value==="number"&&value<0&&goal==="cut")value=-value;
+  return numeric(value,"Weekly change magnitude",0.01,2);
+}
 function macroFields(raw={},label="Daily"){
   return {
     calories:numeric(raw?.calories,label+" calories",800,8000),
@@ -41,7 +49,7 @@ export function parsePhaseBaselineMarkdown(source){
       goal:input.goal,macros:daily,
       trainingDayTargets:training,restDayTargets:rest,
       startingWeightKg:numeric(input.startingWeightKg,"Starting weight",20,400),
-      weeklyKg:numeric(input.targetWeeklyChangeKg,"Weekly change magnitude",0.01,2),
+      weeklyKg:weeklyMagnitude(input.targetWeeklyChangeKg,input.goal),
       durationWeeks:numeric(input.durationWeeks,"Phase duration",1,52),
       notes:String(input.notes||"").trim().slice(0,1800),
       importedFrom:"vantage-phase-baseline-v1"
