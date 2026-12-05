@@ -10,7 +10,7 @@ import { createZip, sha256Hex } from './zip-pack.js?v=1.6.1';
 import { parseBloodworkMarkdown, parseBloodworkAnalysisMarkdown, createBloodworkMarkdown, createBloodworkAnalysisMarkdown, createBloodworkAnalysisRequest, bloodworkMarkdownFilename, bloodworkAnalysisFilename, markerHistory, markerNameKey } from './bloodwork-markdown.js?v=1.6.1';
 import { metricsOverview, exerciseNames, exerciseProgress as buildExerciseProgress, muscleDistribution, weeklyTrainingLoad, nutritionWeightSummary, bodyMeasurementSeries, wearableSummary, readinessAlignment, relativeStrength, flattenStrengthSets, nutritionPerformanceAnalysis, nutritionSessionPerformanceAnalysis, strengthSessionFamilies, cycleWeekNumber, cyclePerformanceSummary, supplementPerformanceComparison, supplementStateOnDate } from './metrics-engine.js?v=1.6.1';
 import { parseStrengthAnalysisMarkdown, strengthAnalysisTemplate } from './strength-analysis.js?v=1.6.1';
-import { runExperimentalOcr, parseFitnessSummaryText, ocrResultRows } from './ocr-engine.js?v=1.6.1';
+import { runExperimentalOcr, parseFitnessSummaryText, ocrResultRows } from './ocr-engine.js?v=1.6.9';
 import { createRecoveryMarkdown, recoveryMarkdownFilename, recoveryAnalysisTemplate } from './recovery-markdown.js?v=1.6.1';
 import { findBestPreviousStrengthSession, matchExerciseFromSession, canonicalExerciseIdentity, exerciseCompatibility, historyAuditForExercise } from './workout-history.js?v=1.6.1';
 import { duplicateSourceExerciseIds, strengthIdentityBlockingIssues, inferMachineBrand, inferMachineModel, inferMovementPattern } from './strength-integrity.js?v=1.6.1';
@@ -19,7 +19,7 @@ import { detectHistoricalMarkdown } from './historical-import.js?v=1.6.1';
 import { builtInExerciseLibrary, exerciseCatalogueSummary } from './exercise-catalogue.js?v=1.6.1';
 import { DEFAULT_FEATURE_FLAGS, PROGRAM_PRESETS, HDM_EXTENDED_META, HDM_EXTENDED_SCHEDULE, hdmTransitionGate, normaliseFeatureFlags, activeProgram, nextProgramSlot, advanceProgramProgress, programPresetById } from './programs.js?v=1.6.1';
 import { goalLabel, targetNumber, phaseMacroPosition, phaseSummary, phaseMacroWeeks } from './phase-insights.js?v=1.6.8';
-import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.8';
+import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.9';
 import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, goalPhase, cycleDayForDate, resolveMacroCycle, cycleAdjustmentReview } from './macro-cycle-plan.js?v=1.6.8';
 
 import { renderLegacy } from './legacy-review.js?v=1.6.9';
