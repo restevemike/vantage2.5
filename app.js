@@ -23,6 +23,7 @@ import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './ph
 import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, goalPhase, cycleDayForDate, resolveMacroCycle, cycleAdjustmentReview } from './macro-cycle-plan.js?v=1.6.8';
 
 import { renderLegacy } from './legacy-review.js?v=1.6.9';
+import { renderTrainingReview, selectTrainingReview } from './daily-training-review.js?v=1.6.9';
 
 const APP_VERSION = '1.6.9';
 let vitalsFormDirty = false;
@@ -4836,6 +4837,7 @@ function renderHistory() {
     const strengthAnalysisBlock = strengthHrEvidenceHtml(session);
     return `<article class="history-card"><header><div><h3>${escapeHtml(session.sessionType)}</h3><p>${localDateLabel(session.date)} · ${escapeHtml(modeLabel(session.mode))}</p></div><strong>${fmt(totals.volume)} kg</strong></header><details><summary>${totals.exercises} exercises · ${totals.workSets} work sets</summary>${exercises}${session.notes ? `<p style="margin-top:10px">${escapeHtml(session.notes)}</p>` : ''}${strengthAnalysisBlock}<div class="history-actions"><button class="button button-primary button-small" data-download-workout-pack="${escapeHtml(session.id)}">Download full Coach Pack</button><button class="button button-ghost button-small" data-download-workout-md="${escapeHtml(session.id)}">Download Markdown</button><button class="button button-ghost button-small" data-import-strength-analysis="${escapeHtml(session.id)}">Import Coach analysis</button></div></details></article>`;
   }).join('') : '<div class="empty-state">No sessions saved yet.</div>';
+  $('#historyList').querySelectorAll('.history-card').forEach((card,index)=>{const session=state.sessions[index];if(!session)return;const button=document.createElement('button');button.type='button';button.className='button button-ghost button-small';button.textContent='Daily Review';button.addEventListener('click',()=>{selectTrainingReview(session.date,session.id);showScreen('daily-review');});card.querySelector('details')?.append(button);});
   $('#historyList').querySelectorAll('[data-download-recovery-pack]').forEach(button => button.addEventListener('click', async () => {
     const session = state.sessions.find(item => item.id === button.dataset.downloadRecoveryPack);
     if (!session) return toast('Recovery session could not be found');
@@ -6000,6 +6002,7 @@ function renderMetrics() {
   renderWearableMetrics();
   renderPhaseInsights();
   if ($('#legacyScreen')?.classList.contains('active')) renderLegacy(state,today(),downloadBlob);
+  if ($('#dailyReviewScreen')?.classList.contains('active')) renderTrainingReview(state,today(),downloadBlob,()=>baselineTargetsForDate(activeProgram(state.programs),today()).goals);
 }
 
 function bodyMeasurementFromForm(form) {
@@ -6033,6 +6036,7 @@ function renderAll() {
 
 function showScreen(screen) {
   if (screen === 'legacy') renderLegacy(state,today(),downloadBlob);
+  if (screen === 'daily-review') renderTrainingReview(state,today(),downloadBlob,()=>baselineTargetsForDate(activeProgram(state.programs),today()).goals);
   if (screen === 'vitals' && !vitalsFormDirty) loadSavedVitalsIntoForm();
   $$('.screen').forEach(node => node.classList.toggle('active', node.dataset.screen === screen));
   let activeNav = null;
