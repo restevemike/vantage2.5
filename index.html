@@ -119,6 +119,7 @@
 
       <section class="panel"><div class="panel-heading"><h3>Live strap HR</h3><button class="button button-ghost button-small" data-go="noop" type="button">Open live monitor</button></div><p id="noopWorkoutStatus" class="medical-note">Connect a strap on the NOOP tab to see live heart rate.</p></section>
       <section id="activeCycleBanner" class="cycle-banner" hidden></section>
+      <button type="button" class="button button-ghost button-wide" data-go="daily-review">Daily Training Review</button>
 
       <section class="panel workout-setup">
         <label>
@@ -837,6 +838,10 @@
     </section>
 
 
+    <section id="dailyReviewScreen" class="screen" data-screen="daily-review">
+      <div class="screen-heading"><div><p class="eyebrow">VANTAGE analytics</p><h2>Daily Training Review</h2></div><button type="button" class="button button-ghost button-small" data-go="workout">Workout</button></div>
+      <section id="dailyReviewPanel" class="panel"></section>
+    </section>
     <section id="legacyScreen" class="screen" data-screen="legacy">
       <div class="screen-heading"><div><p class="eyebrow">VANTAGE analytics</p><h2>Legacy</h2></div><button type="button" class="button button-ghost button-small" data-go="metrics">Metrics</button></div>
       <section id="legacyPanel" class="panel"></section>
@@ -851,6 +856,7 @@
         <button class="button button-ghost button-small" data-coach-context="metrics">Ask Alex</button>
       </div>
 
+      <button type="button" class="button button-ghost button-wide" data-go="legacy">Legacy · Training, nutrition &amp; vitals</button>
       <section class="panel metrics-controls">
         <div class="panel-heading">
           <div><p class="eyebrow">Analysis window</p><h3>Choose the period</h3></div>
