@@ -10,7 +10,7 @@ import { createZip, sha256Hex } from './zip-pack.js?v=1.6.1';
 import { parseBloodworkMarkdown, parseBloodworkAnalysisMarkdown, createBloodworkMarkdown, createBloodworkAnalysisMarkdown, createBloodworkAnalysisRequest, bloodworkMarkdownFilename, bloodworkAnalysisFilename, markerHistory, markerNameKey } from './bloodwork-markdown.js?v=1.6.1';
 import { metricsOverview, exerciseNames, exerciseProgress as buildExerciseProgress, muscleDistribution, weeklyTrainingLoad, nutritionWeightSummary, bodyMeasurementSeries, wearableSummary, readinessAlignment, relativeStrength, flattenStrengthSets, nutritionPerformanceAnalysis, nutritionSessionPerformanceAnalysis, strengthSessionFamilies, cycleWeekNumber, cyclePerformanceSummary, supplementPerformanceComparison, supplementStateOnDate } from './metrics-engine.js?v=1.6.1';
 import { parseStrengthAnalysisMarkdown, strengthAnalysisTemplate } from './strength-analysis.js?v=1.6.1';
-import { runExperimentalOcr, parseFitnessSummaryText, ocrResultRows } from './ocr-engine.js?v=1.6.1';
+import { runExperimentalOcr, parseFitnessSummaryText, ocrResultRows } from './ocr-engine.js?v=1.6.9';
 import { createRecoveryMarkdown, recoveryMarkdownFilename, recoveryAnalysisTemplate } from './recovery-markdown.js?v=1.6.1';
 import { findBestPreviousStrengthSession, matchExerciseFromSession, canonicalExerciseIdentity, exerciseCompatibility, historyAuditForExercise } from './workout-history.js?v=1.6.1';
 import { duplicateSourceExerciseIds, strengthIdentityBlockingIssues, inferMachineBrand, inferMachineModel, inferMovementPattern } from './strength-integrity.js?v=1.6.1';
@@ -19,10 +19,13 @@ import { detectHistoricalMarkdown } from './historical-import.js?v=1.6.1';
 import { builtInExerciseLibrary, exerciseCatalogueSummary } from './exercise-catalogue.js?v=1.6.1';
 import { DEFAULT_FEATURE_FLAGS, PROGRAM_PRESETS, HDM_EXTENDED_META, HDM_EXTENDED_SCHEDULE, hdmTransitionGate, normaliseFeatureFlags, activeProgram, nextProgramSlot, advanceProgramProgress, programPresetById } from './programs.js?v=1.6.1';
 import { goalLabel, targetNumber, phaseMacroPosition, phaseSummary, phaseMacroWeeks } from './phase-insights.js?v=1.6.8';
-import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.8';
+import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.9';
 import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, goalPhase, cycleDayForDate, resolveMacroCycle, cycleAdjustmentReview } from './macro-cycle-plan.js?v=1.6.8';
 
-const APP_VERSION = '1.6.8';
+import { renderLegacy } from './legacy-review.js?v=1.6.9';
+import { renderTrainingReview, selectTrainingReview } from './daily-training-review.js?v=1.6.9';
+
+const APP_VERSION = '1.6.9';
 let vitalsFormDirty = false;
 let loadedVitalsDate = null;
 // v1.3.10.6 hotfix: removed stale FTMS renderer calls after FTMS UI was removed from normal LISS.
@@ -1278,7 +1281,7 @@ function featureEnabled(key) {
 }
 
 function applyFeatureVisibility() {
-  const map = { meals:'macros', vitals:'vitals', recovery:'recovery', supplements:'supplements', metrics:'metrics', biolab:'bloodwork' };
+  const map = { meals:'macros', vitals:'vitals', recovery:'recovery', supplements:'supplements', metrics:'metrics', legacy:'metrics', biolab:'bloodwork' };
   for (const [screen, feature] of Object.entries(map)) {
     const enabled = featureEnabled(feature);
     document.querySelectorAll(`[data-nav="${screen}"]`).forEach(node => node.hidden = !enabled);
@@ -4834,6 +4837,7 @@ function renderHistory() {
     const strengthAnalysisBlock = strengthHrEvidenceHtml(session);
     return `<article class="history-card"><header><div><h3>${escapeHtml(session.sessionType)}</h3><p>${localDateLabel(session.date)} · ${escapeHtml(modeLabel(session.mode))}</p></div><strong>${fmt(totals.volume)} kg</strong></header><details><summary>${totals.exercises} exercises · ${totals.workSets} work sets</summary>${exercises}${session.notes ? `<p style="margin-top:10px">${escapeHtml(session.notes)}</p>` : ''}${strengthAnalysisBlock}<div class="history-actions"><button class="button button-primary button-small" data-download-workout-pack="${escapeHtml(session.id)}">Download full Coach Pack</button><button class="button button-ghost button-small" data-download-workout-md="${escapeHtml(session.id)}">Download Markdown</button><button class="button button-ghost button-small" data-import-strength-analysis="${escapeHtml(session.id)}">Import Coach analysis</button></div></details></article>`;
   }).join('') : '<div class="empty-state">No sessions saved yet.</div>';
+  $('#historyList').querySelectorAll('.history-card').forEach((card,index)=>{const session=state.sessions[index];if(!session)return;const button=document.createElement('button');button.type='button';button.className='button button-ghost button-small';button.textContent='Daily Review';button.addEventListener('click',()=>{selectTrainingReview(session.date,session.id);showScreen('daily-review');});card.querySelector('details')?.append(button);});
   $('#historyList').querySelectorAll('[data-download-recovery-pack]').forEach(button => button.addEventListener('click', async () => {
     const session = state.sessions.find(item => item.id === button.dataset.downloadRecoveryPack);
     if (!session) return toast('Recovery session could not be found');
@@ -5997,6 +6001,8 @@ function renderMetrics() {
   renderBenchmarkMetrics(progress, nutrition);
   renderWearableMetrics();
   renderPhaseInsights();
+  if ($('#legacyScreen')?.classList.contains('active')) renderLegacy(state,today(),downloadBlob);
+  if ($('#dailyReviewScreen')?.classList.contains('active')) renderTrainingReview(state,today(),downloadBlob,()=>baselineTargetsForDate(activeProgram(state.programs),today()).goals);
 }
 
 function bodyMeasurementFromForm(form) {
@@ -6029,6 +6035,8 @@ function renderAll() {
 }
 
 function showScreen(screen) {
+  if (screen === 'legacy') renderLegacy(state,today(),downloadBlob);
+  if (screen === 'daily-review') renderTrainingReview(state,today(),downloadBlob,()=>baselineTargetsForDate(activeProgram(state.programs),today()).goals);
   if (screen === 'vitals' && !vitalsFormDirty) loadSavedVitalsIntoForm();
   $$('.screen').forEach(node => node.classList.toggle('active', node.dataset.screen === screen));
   let activeNav = null;
@@ -7845,7 +7853,7 @@ async function init() {
   setInterval(checkForLocalDayChange, 60000);
   window.addEventListener('focus', checkForLocalDayChange);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForLocalDayChange(); });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=1.6.8').catch(console.error);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=1.6.9').catch(console.error);
 }
 
 init().catch(error => {

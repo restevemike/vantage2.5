@@ -1,5 +1,5 @@
-import { runExperimentalOcr, testLocalOcrEngine } from "./ocr-engine.js?v=1.6.5";
-import { parseVitalsScreenText } from "./flow-vitals-parser.js?v=1.6.6";
+import { runExperimentalOcr, testLocalOcrEngine } from "./ocr-engine.js?v=1.6.9";
+import { parseVitalsScreenText } from "./flow-vitals-parser.js?v=1.6.9";
 
 const $ = selector => document.querySelector(selector);
 const configs = {
@@ -96,7 +96,7 @@ async function recognise(cfg) {
     if (cfg.kind==="bp" && best.parsed.values.pulse==null && best.parsed.values.systolic!=null && best.parsed.values.diastolic!=null) {
       const pulseFromOther=candidates.slice(1).find(candidate=>
         candidate.parsed.values.pulse!=null &&
-        /\\b(?:PUL(?:SE)?|BPM|PR|HEART\\s*RATE|HR)\\b|[♥❤♡]|\\/\\s*min\\b/i.test(candidate.text) &&
+        /\b(?:PUL(?:SE)?|BPM|PR|HEART\s*RATE|HR)\b|[♥❤♡]|\/\s*min\b/i.test(candidate.text) &&
         (candidate.parsed.values.systolic==null || candidate.parsed.values.systolic===best.parsed.values.systolic) &&
         (candidate.parsed.values.diastolic==null || candidate.parsed.values.diastolic===best.parsed.values.diastolic)
       );
@@ -106,7 +106,7 @@ async function recognise(cfg) {
       }
     }
     current.recognized=best;
-    get(cfg,"Raw").textContent=best.text||"(No readable text found)";
+    get(cfg,"Raw").textContent=candidates.map((item,i)=>"Pass "+(i+1)+" · "+Math.round(item.confidence)+"% confidence\n"+(item.text||"(No readable text found)")).join("\n\n");
     showReview(cfg,best.parsed);
     const matches=Object.keys(best.parsed.values).length;
     status.textContent=matches ?
@@ -117,7 +117,8 @@ async function recognise(cfg) {
   } catch(error) {
     if(sessions.get(cfg.kind)!==current)return;
     showReview(cfg,null,"OCR failed; enter the readings manually from the screenshot.");
-    status.textContent="OCR could not read this image: "+String(error?.message||error)+". You can enter the values manually.";
+    status.textContent="OCR could not read this image: "+String(error?.message||error)+". Run the OCR engine self-test to distinguish engine loading from image recognition. You can enter the values manually.";
+    get(cfg,"Raw").textContent=String(error?.message||error);
   } finally { button.disabled=false; }
 }
 function highlight(field, value, source) {

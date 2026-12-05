@@ -60,7 +60,7 @@ export async function testLocalOcrEngine({onProgress = () => {}} = {}) {
 }
 
 async function imageBitmapFromBlob(blob) {
-  if ('createImageBitmap' in window) return createImageBitmap(blob);
+  if ('createImageBitmap' in window) { try { return await createImageBitmap(blob); } catch { /* Some Android image formats require HTMLImageElement decoding. */ } }
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();
@@ -77,7 +77,7 @@ async function preprocessImage(blob) {
   const originalWidth = bitmap.width || bitmap.naturalWidth;
   const originalHeight = bitmap.height || bitmap.naturalHeight;
   const maxWidth = 1800;
-  const scale = Math.min(2, maxWidth / Math.max(1, originalWidth));
+  const scale = Math.min(2, maxWidth / Math.max(1, originalWidth), 2600 / Math.max(1, originalHeight));
   const width = Math.max(1, Math.round(originalWidth * scale));
   const height = Math.max(1, Math.round(originalHeight * scale));
   const canvas = document.createElement('canvas');
@@ -85,6 +85,7 @@ async function preprocessImage(blob) {
   canvas.height = height;
   const context = canvas.getContext('2d', { willReadFrequently: true });
   context.drawImage(bitmap, 0, 0, width, height);
+  if (typeof bitmap.close === 'function') bitmap.close();
   const imageData = context.getImageData(0, 0, width, height);
   const data = imageData.data;
   // Mild grayscale/contrast pass. Avoid a hard threshold because NOOP screens use coloured text.
@@ -101,6 +102,7 @@ export async function runExperimentalOcr(blob, { onProgress = () => {}, deviceMo
   if (!(blob instanceof Blob)) throw new Error('No valid image was supplied to OCR.');
   onProgress({status:'Preparing image',progress:0.02});
   const prepared = await preprocessImage(blob);
+  if (!prepared) throw new Error('Image preprocessing failed; try a PNG or JPEG screenshot.');
   const Tesseract = await getTesseract();
   onProgress({status:'Loading English OCR model',progress:0.05});
   let watchdog;

@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=1.6.8">
   <link rel="icon" href="icons/vantage-favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/vantage-icon-192-v133.png">
-  <link rel="stylesheet" href="styles.css?v=1.6.8">
+  <link rel="stylesheet" href="styles.css?v=1.6.9">
 </head>
 <body>
   <header class="app-header">
@@ -17,7 +17,7 @@
       <img class="brand-mark-image" src="icons/vantage-app-icon-dark.svg" alt="" aria-hidden="true">
       <div>
         <h1>Vantage</h1>
-        <p>Training Console <span class="version-badge">v1.6.8</span></p>
+        <p>Training Console <span class="version-badge">v1.6.9</span></p>
       </div>
     </div>
     <button id="installButton" class="button button-ghost button-small" hidden>Install</button>
@@ -119,6 +119,7 @@
 
       <section class="panel"><div class="panel-heading"><h3>Live strap HR</h3><button class="button button-ghost button-small" data-go="noop" type="button">Open live monitor</button></div><p id="noopWorkoutStatus" class="medical-note">Connect a strap on the NOOP tab to see live heart rate.</p></section>
       <section id="activeCycleBanner" class="cycle-banner" hidden></section>
+      <button type="button" class="button button-ghost button-wide" data-go="daily-review">Daily Training Review</button>
 
       <section class="panel workout-setup">
         <label>
@@ -837,6 +838,15 @@
     </section>
 
 
+    <section id="dailyReviewScreen" class="screen" data-screen="daily-review">
+      <div class="screen-heading"><div><p class="eyebrow">VANTAGE analytics</p><h2>Daily Training Review</h2></div><button type="button" class="button button-ghost button-small" data-go="workout">Workout</button></div>
+      <section id="dailyReviewPanel" class="panel"></section>
+    </section>
+    <section id="legacyScreen" class="screen" data-screen="legacy">
+      <div class="screen-heading"><div><p class="eyebrow">VANTAGE analytics</p><h2>Legacy</h2></div><button type="button" class="button button-ghost button-small" data-go="metrics">Metrics</button></div>
+      <section id="legacyPanel" class="panel"></section>
+    </section>
+
     <section id="metricsScreen" class="screen" data-screen="metrics">
       <div class="screen-heading">
         <div>
@@ -846,6 +856,7 @@
         <button class="button button-ghost button-small" data-coach-context="metrics">Ask Alex</button>
       </div>
 
+      <button type="button" class="button button-ghost button-wide" data-go="legacy">Legacy · Training, nutrition &amp; vitals</button>
       <section class="panel metrics-controls">
         <div class="panel-heading">
           <div><p class="eyebrow">Analysis window</p><h3>Choose the period</h3></div>
@@ -1434,6 +1445,7 @@
     <button data-nav="recovery"><span>↻</span>Recovery</button>
     <button data-nav="supplements"><span>＋</span>Supps</button>
     <button data-nav="metrics"><span>▥</span>Metrics</button>
+    <button data-nav="legacy"><span>◷</span>Legacy</button>
     <button data-nav="biolab"><span>◉</span>BioLab</button>
     <button data-nav="cloud"><span>☁</span>Cloud</button>
     <button data-nav="data"><span>⇅</span>Data</button>
@@ -1688,10 +1700,10 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=1.6.8"></script>\n  <script type="module" src="cloud-sync-ui.js?v=1.6.1-cloud2"></script>
+  <script type="module" src="app.js?v=1.6.9"></script>\n  <script type="module" src="cloud-sync-ui.js?v=1.6.1-cloud2"></script>
   <script type="module" src="noop-integration-ui.js?v=1.6.8"></script>
   <script type="module" src="flow-dashboard.js?v=1.6.8"></script>
-  <script type="module" src="flow-vitals-ocr.js?v=1.6.8"></script>
+  <script type="module" src="flow-vitals-ocr.js?v=1.6.9"></script>
   <script type="module" src="noop-workout-hr.js?v=1.6.8"></script>
 </body>
 </html>
