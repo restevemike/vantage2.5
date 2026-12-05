@@ -29,7 +29,7 @@ self.addEventListener('fetch', event => {
     fetch(event.request)
       .then(response => {
         const clone = response.clone();
-        caches.open(CACHE).then(cache => cache.put(event.request, clone));
+        if (response.ok) caches.open(CACHE).then(cache => cache.put(event.request, clone)).catch(() => {});
         return response;
       })
       .catch(async () => {
