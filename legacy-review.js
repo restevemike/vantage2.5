@@ -1,5 +1,5 @@
 // Read-only, date-aligned cross-domain history for VANTAGE.
-import { isRestSession, isCardioSession, isStrengthSession, sessionDurationSeconds } from './metrics-engine.js?v=1.6.1';
+import { isRestSession, isCardioSession, sessionDurationSeconds } from './metrics-engine.js?v=1.6.1';
 import { targetNumber } from './phase-insights.js?v=1.6.8';
 const DAY=86400000;
 const fields=['calories','protein','carbs','fat'];
@@ -35,15 +35,16 @@ function dailyMacro(meals,summary){
 function workSet(s){return /^(work|working|back-off|drop|rest-pause)$/i.test(String(s.setType||''))&&number(s.reps)>0&&s.completed!==false;}
 function dayRecord(date,sessions,vital,meals,summary){
   const completed=sessions.filter(s=>s.completedAt&&s.status!=='draft'&&s.status!=='incomplete');
-  const strength=completed.filter(isStrengthSession),cardio=completed.filter(isCardioSession);
+  const strength=completed.filter(s=>!isRestSession(s)&&s.category!=='recovery'&&!s.recoverySession&&Array.isArray(s.exercises)&&s.exercises.length>0),cardio=completed.filter(isCardioSession);
   const hasSession=completed.length>0;
   const sets=strength.flatMap(s=>(s.exercises||[]).flatMap(e=>e.sets||[]));
   const hasUnknownSets=sets.some(s=>number(s.reps)>0&&!s.setType);
-  const durations=[...strength,...cardio].map(sessionDurationSeconds).filter(x=>x>0);
+  const training=[...new Set([...strength,...cardio])];
+  const durations=training.map(sessionDurationSeconds).filter(x=>x>0);
   const cardioDurations=cardio.map(sessionDurationSeconds).filter(x=>x>0);
   const macro=dailyMacro(meals,summary);
   const recordedTargets=Object.fromEntries(fields.map(k=>[k,targetNumber(summary?.targets?.[k])]));
-  const hrs=[...strength,...cardio].map(s=>s.noopSyncedHr).filter(h=>h?.source==='NOOP self-hosted push');
+  const hrs=training.map(s=>s.noopSyncedHr).filter(h=>h?.source==='NOOP self-hosted push');
   const hr=mean(hrs.map(h=>number(h.avgHr)).filter(v=>v!=null));
   const values={strengthSessions:hasSession?strength.length:null,cardioSessions:hasSession?cardio.length:null,
     workingSets:hasSession&&!hasUnknownSets?sets.filter(workSet).length:null,
@@ -52,7 +53,7 @@ function dayRecord(date,sessions,vital,meals,summary){
     ...Object.fromEntries(fields.map(k=>[k,macro?.[k]??null])),
     ...Object.fromEntries(vitalFields.map(k=>[k,number(vital?.[k])])),
     ...Object.fromEntries(fields.map(k=>[k+'Difference',macro?.[k]!=null&&recordedTargets[k]!=null?macro[k]-recordedTargets[k]:null]))};
-  return {date,values,training:strength.length||cardio.length?'Completed session':completed.some(isRestSession)?'Recorded rest':'No session recorded',
+  return {date,values,training:strength.length||cardio.length?'Completed session':completed.some(isRestSession)?'Recorded rest':completed.some(s=>s.recoverySession||s.category==='recovery')?'Recorded recovery':'No session recorded',
     nutrition:meals.length?'Individual meals — completeness unconfirmed':summary?'Imported daily total':'Not logged',vitals:vital?'Recorded vitals':'Not logged'};
 }
 export const legacyMetrics=[
