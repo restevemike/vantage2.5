@@ -1440,3 +1440,5 @@ html.exercise-drag-active, body.exercise-drag-active { user-select: none; }
 .legacy-day {border-bottom:1px solid var(--line);}.legacy-day-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;padding:8px 0 16px;}
 .legacy-day-grid div {background:var(--surface-2);border-radius:10px;padding:10px;min-width:0;}
 .legacy-day-grid small,.legacy-day-grid strong {display:block;overflow-wrap:anywhere;}.legacy-day-grid small {color:var(--muted);font-size:.72rem;}
+
+#dailyReviewPanel{display:grid;gap:12px;min-width:0;}#dailyReviewPanel .legacy-table td{white-space:normal;min-width:88px;overflow-wrap:anywhere;}#dailyReviewPanel .legacy-day-grid{grid-template-columns:repeat(2,minmax(0,1fr));}#dailyReviewPanel .legacy-day-grid strong{font-size:1rem;line-height:1.35;}#dailyReviewPanel .legacy-table th{min-width:100px;overflow-wrap:anywhere;}
