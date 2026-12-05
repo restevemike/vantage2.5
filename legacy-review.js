@@ -1,5 +1,6 @@
 // Read-only, date-aligned cross-domain history for VANTAGE.
 import { isRestSession, isCardioSession, sessionDurationSeconds } from './metrics-engine.js?v=1.6.1';
+import { exerciseReview, progressionCounts, completedUnique } from './training-comparison.js?v=1.6.9';
 import { targetNumber } from './phase-insights.js?v=1.6.8';
 const DAY=86400000;
 const fields=['calories','protein','carbs','fat'];
@@ -33,7 +34,7 @@ function dailyMacro(meals,summary){
   return Object.fromEntries(fields.map(k=>[k,meals.length?(meals.every(m=>number(m[k])!=null)?meals.reduce((s,m)=>s+number(m[k]),0):null):number(summary?.[k])]));
 }
 function workSet(s){return /^(work|working|back-off|drop|rest-pause)$/i.test(String(s.setType||''))&&number(s.reps)>0&&s.completed!==false;}
-function dayRecord(date,sessions,vital,meals,summary){
+function dayRecord(date,sessions,vital,meals,summary,history){
   const completed=sessions.filter(s=>s.completedAt&&s.status!=='draft'&&s.status!=='incomplete');
   const strength=completed.filter(s=>!isRestSession(s)&&s.category!=='recovery'&&!s.recoverySession&&Array.isArray(s.exercises)&&s.exercises.length>0),cardio=completed.filter(isCardioSession);
   const hasSession=completed.length>0;
@@ -43,11 +44,13 @@ function dayRecord(date,sessions,vital,meals,summary){
   const durations=training.map(sessionDurationSeconds).filter(x=>x>0);
   const cardioDurations=cardio.map(sessionDurationSeconds).filter(x=>x>0);
   const macro=dailyMacro(meals,summary);
+  const progression=progressionCounts(strength.flatMap(s=>exerciseReview(s,history)));
   const recordedTargets=Object.fromEntries(fields.map(k=>[k,targetNumber(summary?.targets?.[k])]));
   const hrs=training.map(s=>s.noopSyncedHr).filter(h=>h?.source==='NOOP self-hosted push');
   const hr=mean(hrs.map(h=>number(h.avgHr)).filter(v=>v!=null));
   const values={strengthSessions:hasSession?strength.length:null,cardioSessions:hasSession?cardio.length:null,
     workingSets:hasSession&&!hasUnknownSets?sets.filter(workSet).length:null,
+    comparedExercises:progression.compared||null,improvedExercises:progression.compared?progression.improved:null,reducedExercises:progression.compared?progression.reduced:null,
     trainingMinutes:durations.length?durations.reduce((a,b)=>a+b,0)/60:hasSession&&!strength.length&&!cardio.length?0:null,
     cardioMinutes:cardioDurations.length?cardioDurations.reduce((a,b)=>a+b,0)/60:hasSession&&!cardio.length?0:null,workoutHr:hr,
     ...Object.fromEntries(fields.map(k=>[k,macro?.[k]??null])),
@@ -57,15 +60,15 @@ function dayRecord(date,sessions,vital,meals,summary){
     nutrition:meals.length?'Individual meals — completeness unconfirmed':summary?'Imported daily total':'Not logged',vitals:vital?'Recorded vitals':'Not logged'};
 }
 export const legacyMetrics=[
- ['Training','Strength sessions','strengthSessions','',0,'sum'],['Training','Cardio sessions','cardioSessions','',0,'sum'],['Training','Classified working sets','workingSets','',0,'sum'],['Training','Recorded training time','trainingMinutes','min',0,'sum'],['Training','Recorded cardio time','cardioMinutes','min',0,'sum'],['Training','Mean daily NOOP workout HR','workoutHr','bpm',0,'mean'],
+ ['Training','Strength sessions','strengthSessions','',0,'sum'],['Training','Cardio sessions','cardioSessions','',0,'sum'],['Training','Comparable exercise exposures','comparedExercises','',0,'sum'],['Training','Improved exercise exposures','improvedExercises','',0,'sum'],['Training','Reduced exercise exposures','reducedExercises','',0,'sum'],['Training','Classified working sets','workingSets','',0,'sum'],['Training','Recorded training time','trainingMinutes','min',0,'sum'],['Training','Recorded cardio time','cardioMinutes','min',0,'sum'],['Training','Mean daily NOOP workout HR','workoutHr','bpm',0,'mean'],
  ['Nutrition','Energy intake','calories','kcal',0,'mean'],['Nutrition','Protein','protein','g',1,'mean'],['Nutrition','Carbohydrate','carbs','g',1,'mean'],['Nutrition','Fat','fat','g',1,'mean'],
  ['Nutrition','Energy vs recorded daily target','caloriesDifference','kcal',0,'mean'],['Nutrition','Protein vs recorded daily target','proteinDifference','g',1,'mean'],['Nutrition','Carbs vs recorded daily target','carbsDifference','g',1,'mean'],['Nutrition','Fat vs recorded daily target','fatDifference','g',1,'mean'],
  ['Vitals','HRV','hrv','ms',1,'mean'],['Vitals','Resting HR','restingHr','bpm',1,'mean'],['Vitals','Systolic BP','systolic','mmHg',1,'mean'],['Vitals','Diastolic BP','diastolic','mmHg',1,'mean'],['Vitals','Cuff pulse','pulse','bpm',1,'mean'],['Vitals','Sleep','sleepHours','h',2,'mean'],['Vitals','Recorded recovery score','recovery','%',1,'mean'],['Vitals','Weight','weight','kg',2,'mean'],['Vitals','Respiratory rate','respiratoryRate','/min',1,'mean'],['Vitals','Hydration','dailyHydrationConsumedLitres','L',2,'mean']
 ];
 export function buildLegacyComparison({sessions=[],vitals=[],meals=[],nutritionDays=[],mode='week',start,end}){
   const windows=legacyWindows({mode,start,end});
-  const sm=groupDate(unique(sessions)),mm=groupDate(unique(meals)),vm=latestByDate(vitals),nm=latestByDate(nutritionDays);
-  const make=w=>Array.from({length:windows.length},(_,i)=>{const date=iso(stamp(w.start)+i*DAY);return dayRecord(date,sm.get(date)||[],vm.get(date),mm.get(date)||[],nm.get(date));});
+  const history=completedUnique(sessions),sm=groupDate(history),mm=groupDate(unique(meals)),vm=latestByDate(vitals),nm=latestByDate(nutritionDays);
+  const make=w=>Array.from({length:windows.length},(_,i)=>{const date=iso(stamp(w.start)+i*DAY);return dayRecord(date,sm.get(date)||[],vm.get(date),mm.get(date)||[],nm.get(date),history);});
   const current=make(windows.current),previous=make(windows.previous);
   const stats=(rows,key,method)=>{const values=rows.map(r=>r.values[key]).filter(v=>v!=null);return {count:values.length,value:values.length?(method==='sum'?values.reduce((a,b)=>a+b,0):mean(values)):null};};
   const metrics=legacyMetrics.map(([group,label,key,unit,digits,method])=>{const c=stats(current,key,method),p=stats(previous,key,method);return {group,label,key,unit,digits,method,current:c,previous:p,change:c.value!=null&&p.value!=null?c.value-p.value:null};});
