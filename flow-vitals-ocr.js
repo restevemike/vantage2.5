@@ -1,5 +1,5 @@
 import { runExperimentalOcr, testLocalOcrEngine } from "./ocr-engine.js?v=1.6.9&rev=device2";
-import { parseVitalsScreenText } from "./flow-vitals-parser.js?v=1.6.9";
+import { parseVitalsScreenText, parseCroppedDisplayCandidates } from "./flow-vitals-parser.js?v=1.6.9&rev=device2";
 
 const $ = selector => document.querySelector(selector);
 const configs = {
@@ -99,8 +99,7 @@ function bindCrop(cfg){
    try{
      const result=await runExperimentalOcr(current.file,{deviceMode:true,numericCrop:{...region},onProgress:p=>{get(cfg,'Status').textContent=p.status+' '+Math.round(p.progress*100)+'%';}});
      if(sessions.get(cfg.kind)!==current)return;
-     const candidates=(result.candidates||[result]).map(c=>({...c,clean:String(c.text||'').trim().replace(',','.')})).filter(c=>field==='weight'?/^\d{2,3}(?:\.\d{1,2})?$/.test(c.clean):/^\d{2,3}$/.test(c.clean)).map(c=>({...c,reading:Number(c.clean)/(field==='weight'&&unit.value==='lb'?2.2046226218:1)})).filter(c=>c.reading>=range[2]&&c.reading<=range[3]);
-     const distinct=[...new Set(candidates.map(c=>Math.round(c.reading*100)/100))];
+     const distinct=parseCroppedDisplayCandidates(result.candidates||[result],field,unit.value||'kg');
      get(cfg,'Raw').textContent+=(result.candidates||[result]).map(c=>'\nCrop '+field+' / '+(c.pass||'OCR')+': '+c.text).join('');
      if(distinct.length!==1){get(cfg,'Status').textContent=distinct.length?'OCR passes disagree. Enter the visible value manually.':'No reliable number in this crop. Try a tighter selection or enter it manually.';return;}
      const input=get(cfg,'Review').querySelector('input[name="'+field+'"]');
