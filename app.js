@@ -3,14 +3,14 @@ import { templates, exerciseLibrary, sampleVitals, sampleSessions, sampleMeals }
 import { parseVantageWorkbook, nameKey, stableId } from './xlsx-import.js?v=1.6.1';
 import { calculateReadiness } from './readiness.js?v=1.6.1';
 import { parseVitalsMarkdown, applyVitalsToForm, VITALS_FILE_PROMPT, createVitalsMarkdownExample } from './vitals-markdown.js?v=1.6.1';
-import { createWorkoutMarkdown, workoutMarkdownFilename } from './workout-markdown.js?v=1.6.1';
+import { createWorkoutMarkdown, workoutMarkdownFilename } from './workout-markdown.js?v=1.6.1&rev=autohr1';
 import { parseNutritionMarkdown, createNutritionMarkdown, nutritionMarkdownFilename, MACRO_FILE_PROMPT } from './nutrition-markdown.js?v=1.6.1';
 import { createLissMarkdown, lissMarkdownFilename, parseLissAnalysisMarkdown, cleanSources, sourcesToLegacyMetrics, legacyMetricsToSources, compareLissSources, classifyLissSession, sanitiseLissAnalysisEvidence } from './liss-markdown.js?v=1.6.1';
 import { createZip, sha256Hex } from './zip-pack.js?v=1.6.1';
 import { parseBloodworkMarkdown, parseBloodworkAnalysisMarkdown, createBloodworkMarkdown, createBloodworkAnalysisMarkdown, createBloodworkAnalysisRequest, bloodworkMarkdownFilename, bloodworkAnalysisFilename, markerHistory, markerNameKey } from './bloodwork-markdown.js?v=1.6.1';
 import { metricsOverview, exerciseNames, exerciseProgress as buildExerciseProgress, muscleDistribution, weeklyTrainingLoad, nutritionWeightSummary, bodyMeasurementSeries, wearableSummary, readinessAlignment, relativeStrength, flattenStrengthSets, nutritionPerformanceAnalysis, nutritionSessionPerformanceAnalysis, strengthSessionFamilies, cycleWeekNumber, cyclePerformanceSummary, supplementPerformanceComparison, supplementStateOnDate } from './metrics-engine.js?v=1.6.1';
 import { parseStrengthAnalysisMarkdown, strengthAnalysisTemplate } from './strength-analysis.js?v=1.6.1';
-import { runExperimentalOcr, parseFitnessSummaryText, ocrResultRows } from './ocr-engine.js?v=1.6.9';
+import { runExperimentalOcr, parseFitnessSummaryText, ocrResultRows } from './ocr-engine.js?v=1.6.9&rev=device2';
 import { createRecoveryMarkdown, recoveryMarkdownFilename, recoveryAnalysisTemplate } from './recovery-markdown.js?v=1.6.1';
 import { findBestPreviousStrengthSession, matchExerciseFromSession, canonicalExerciseIdentity, exerciseCompatibility, historyAuditForExercise } from './workout-history.js?v=1.6.1';
 import { duplicateSourceExerciseIds, strengthIdentityBlockingIssues, inferMachineBrand, inferMachineModel, inferMovementPattern } from './strength-integrity.js?v=1.6.1';
@@ -22,8 +22,8 @@ import { goalLabel, targetNumber, phaseMacroPosition, phaseSummary, phaseMacroWe
 import { parsePhaseBaselineMarkdown, parsePhaseBaselinePlanMarkdown } from './phase-baseline.js?v=1.6.9';
 import { MACRO_CYCLE_PHASES, MACRO_CYCLE_SOURCE, isCycleProgramme, plannedPhase, goalPhase, cycleDayForDate, resolveMacroCycle, cycleAdjustmentReview } from './macro-cycle-plan.js?v=1.6.8';
 
-import { renderLegacy } from './legacy-review.js?v=1.6.9';
-import { renderTrainingReview, selectTrainingReview } from './daily-training-review.js?v=1.6.9';
+import { renderLegacy } from './legacy-review.js?v=1.6.9&rev=timeline1';
+import { renderTrainingReview, selectTrainingReview } from './daily-training-review.js?v=1.6.9&rev=autohr1';
 
 import { beginWorkoutCapture, workoutHrSnapshot, endWorkoutCapture } from './noop-integration-ui.js?v=1.6.8&rev=autohr1';
 
@@ -276,7 +276,7 @@ function buildWorkoutMarkdown(session, media = [], mediaAudit = null) {
     coachPackRevision: session.coachPackRevision || 1
   });
   const live = session.noopLiveHr;
-  if (!live) return markdown;
+  if (!live?.summary?.count) return markdown;
   return markdown + [
     '', '## Live Bluetooth HR evidence (NOOP companion)',
     '- Source: ' + String(live.source || 'Bluetooth Heart Rate Profile'),
@@ -536,7 +536,12 @@ async function downloadWorkoutMarkdown(session) {
 
 async function downloadWorkoutCoachPack(session) {
   session.coachPackRevision = Number(session.coachPackRevision || 0) + 1;
-  if (session.id && session.completedAt) await db.put('sessions', structuredClone(session));
+  if (session.id && session.completedAt) {
+    const latest=await db.get('sessions',session.id);
+    if(latest?.noopSyncedHr&&!session.noopSyncedHr)session.noopSyncedHr=latest.noopSyncedHr;
+    if(latest?.noopLiveHr&&!session.noopLiveHr)session.noopLiveHr=latest.noopLiveHr;
+    await db.put('sessions', structuredClone(session));
+  }
   const pack = await buildWorkoutCoachPack(session);
   downloadBlob(pack.blob, pack.filename, 'application/zip');
   return pack;
@@ -7166,6 +7171,11 @@ function bindEvents() {
     state.currentSession.noopSyncedHr=structuredClone(event.detail.summary);
     persistDraft();
   });
+  window.addEventListener('vantage-noop-hr-updated', async event=>{
+    const saved=await db.get('sessions',event.detail?.sessionId);
+    const i=state.sessions.findIndex(s=>s.id===saved?.id);
+    if(i>=0){state.sessions[i]=saved;if(!state.currentSession){renderMetrics();renderHistory();}}
+  });
   window.addEventListener('vantage-noop-live-summary', event => {
     if (!state.currentSession || event.detail?.sessionId!==state.currentSession.id || !event.detail?.summary?.count) return;
     state.currentSession.noopLiveHr = structuredClone(event.detail);
@@ -7222,12 +7232,16 @@ function bindEvents() {
       state.currentSession = null;
       persistDraft();
     }
+    const readiness=latestVitals()?calculateReadiness(latestVitals()):null;
+    if(readiness?.level==='red'&&!['rest','recovery'].includes(template.category)){
+      if(!window.confirm('Red readiness — recovery only recommended. Hard training is not advised. Return to the workout selector to choose rest/recovery, or continue only to record a session you independently decide to undertake. This is not medical clearance.'))return;
+    }
     if (todayRestDay()) await removeTodayRestDay({ silent: true });
     state.currentSession = createSessionFromTemplate(template, state.selectedMode);
     state.currentLissMedia = [];
     clearPendingLissMediaReview();
     clearMediaObjectUrls();
-    persistDraft(); beginWorkoutCapture(state.currentSession); renderAll(); toast(`${template.name} loaded`);
+    persistDraft(); beginWorkoutCapture(state.currentSession); window.dispatchEvent(new CustomEvent('vantage-workout-started',{detail:{sessionId:state.currentSession.id}})); renderAll(); toast(`${template.name} loaded`);
   });
 
   $('#discardWorkoutButton').addEventListener('click', async () => {
@@ -7405,12 +7419,23 @@ function bindEvents() {
     return false;
   }
 
+  function workoutNoteGaps(session) {
+    const gaps=[];
+    for(const e of session.exercises||[]){
+      const note=String(e.notes||'');
+      if(/(?:static|last.rep|second|\d\s*s)\b[^.\n]{0,35}\bhold\b|\bhold\b[^.\n]{0,35}\b(?:second|seconds|sec|\d+s)\b/i.test(note)&&!(e.sets||[]).some(s=>Number(s.staticHoldSeconds??s.holdSeconds)>0))gaps.push({exerciseId:e.id,name:e.name,kind:'static-hold-note',message:'Hold mentioned in notes; specify the set and seconds under Intensity techniques.'});
+      if(/\b(?:pain|discomfort|ache|sore|pinch|hurt)\b/i.test(note)&&!e.symptom?.symptomPresent)gaps.push({exerciseId:e.id,name:e.name,kind:'symptom-note',message:'Pain-related note; review the structured symptom field.'});
+    }
+    return gaps;
+  }
   async function completeCurrentSession() {
     if (!state.currentSession) return;
     if (isLissSession(state.currentSession)) return completeCurrentLissSession();
     if (isRecoverySession(state.currentSession)) return completeCurrentRecoverySession();
     if (!validateZeroRepWorkSets(state.currentSession)) return;
     if (!(await validateStrengthIdentityForCompletion(state.currentSession))) return;
+    const noteGaps=workoutNoteGaps(state.currentSession);
+    if(noteGaps.length&&!window.confirm('Review notes before saving:\n'+noteGaps.map(g=>g.name+': '+g.message).join('\n')+'\n\nOK: save with these gaps flagged. Cancel: return to edit.'))return;
     const hydrationDecision = await requestHydrationReminder(state.currentSession.hydration || {});
     if (!hydrationDecision) return;
     state.currentSession.hydration = hydrationDecision;
@@ -7419,7 +7444,8 @@ function bindEvents() {
     completedSession.completedAt = new Date().toISOString();
   attachCapturedWorkoutHr(completedSession);
     completedSession.trainingContext ||= { cycles: cycleContextSnapshot(completedSession.date), supplements: supplementContextSnapshot(completedSession.date), medicationAdministrations: administrationEventsForDate(completedSession.date), capturedAt: new Date().toISOString() };
-    completedSession.postSessionOutcome = { sessionCompleted:true, sessionAborted:false, symptomsDuringSession:(completedSession.exercises || []).some(exercise => exercise.symptom?.symptomPresent) ? 'user-entered' : 'none-recorded', performanceVsPrevious:'unknown', cardiovascularResponse:'unknown', postSessionCoachFlag:'unknown' };
+    completedSession.evidenceReviewGaps=noteGaps;
+    completedSession.postSessionOutcome = { sessionCompleted:true, sessionAborted:false, symptomsDuringSession:(completedSession.exercises || []).some(exercise => exercise.symptom?.symptomPresent) ? 'user-entered' : noteGaps.some(g=>g.kind==='symptom-note')?'review-required':'none-recorded', performanceVsPrevious:'unknown', cardiovascularResponse:'unknown', postSessionCoachFlag:'unknown' };
 
     await persistTemplateOrderFromSession(completedSession);
     await db.put('sessions', completedSession);
