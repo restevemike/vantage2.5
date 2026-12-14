@@ -117,7 +117,7 @@
         </div>
       </div>
 
-      <section class="panel"><div class="panel-heading"><h3>Live strap HR</h3><button class="button button-ghost button-small" data-go="noop" type="button">Open live monitor</button></div><p id="noopWorkoutStatus" class="medical-note">Connect a strap on the NOOP tab to see live heart rate.</p></section>
+      <section class="panel"><div class="panel-heading"><h3>Live strap HR</h3><button class="button button-ghost button-small" data-go="noop" type="button">Open live monitor</button></div><p id="noopWorkoutStatus" class="medical-note">Pair your broadcasting strap once. Starting a workout will automatically try to reconnect and record HR.</p><button id="workoutBleConnect" type="button" class="button button-ghost button-wide">Connect / pair HR strap</button><p class="medical-note">Enable WHOOP HR Broadcast. Keep VANTAGE visible when possible; Android can suspend Bluetooth recording in the background.</p></section>
       <section id="activeCycleBanner" class="cycle-banner" hidden></section>
       <button type="button" class="button button-ghost button-wide" data-go="daily-review">Daily Training Review</button>
 
@@ -1701,9 +1701,9 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="app.js?v=1.6.9"></script>\n  <script type="module" src="cloud-sync-ui.js?v=1.6.1-cloud2"></script>
-  <script type="module" src="noop-integration-ui.js?v=1.6.8"></script>
+  <script type="module" src="noop-integration-ui.js?v=1.6.8&rev=autohr1"></script>
   <script type="module" src="flow-dashboard.js?v=1.6.8"></script>
-  <script type="module" src="flow-vitals-ocr.js?v=1.6.9"></script>
-  <script type="module" src="noop-workout-hr.js?v=1.6.8"></script>
+  <script type="module" src="flow-vitals-ocr.js?v=1.6.9&rev=device2"></script>
+  <script type="module" src="noop-workout-hr.js?v=1.6.8&rev=autohr1"></script>
 </body>
 </html>
