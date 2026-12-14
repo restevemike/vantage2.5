@@ -29,9 +29,9 @@ test('NOOP code cannot overwrite VANTAGE daily vitals or the manual workout stor
  assert.match(source,/vantage_noop_reviews/);
  assert.match(source,/crypto\.getRandomValues/);
  assert.match(source,/heart_rate_measurement/);
- assert.match(source,/db\.put\("settings"/);
- assert.doesNotMatch(source,/db\.put\("vitals"/);
- assert.doesNotMatch(source,/db\.put\("sessions"/);
+ assert.match(source,/db\.put\(["']settings["']/);
+ assert.doesNotMatch(source,/db\.put\(["']vitals["']/);
+ assert.doesNotMatch(source,/db\.put\(["']sessions["']/);
  assert.doesNotMatch(source,/vantage_cloud_records/);
 });
 test('NOOP separate tab and workout badge are present without replacing normal tabs',async()=>{
