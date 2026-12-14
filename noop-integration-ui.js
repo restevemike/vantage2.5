@@ -1,6 +1,6 @@
 import {cloudAuthenticatedClient,cloudConfig} from "./cloud-sync.js?v=1.6.1";
 import * as db from "./db.js?v=1.6.1";
-import {decodeHeartRateMeasurement,heartRateZone,summarizeHeartRate} from "./noop-metrics.js?v=1.6.1";
+import {decodeHeartRateMeasurement,heartRateZone,summarizeHeartRate,summarizeWorkoutCapture} from "./noop-metrics.js?v=1.6.1&rev=autohr1";
 
 // Optional module: failures never interrupt the main VANTAGE application.
 const $=selector=>document.querySelector(selector);
@@ -127,16 +127,9 @@ export function workoutHrSnapshot(session,end=Date.now()){
  if(!session?.id||workoutId!==session.id)return null;
  const start=Date.parse(session.startedAt);
  if(!Number.isFinite(start)||end<start)return null;
- const samples=points.filter(p=>p.ts>=start&&p.ts<=end);
- const summary=summarizeHeartRate(samples);
- if(!summary.count)return null;
- // Coverage counts only observed adjacent intervals; never bridge a dropout.
- let coveredSeconds=0,gaps=0;
- for(let i=1;i<samples.length;i++){const dt=(samples[i].ts-samples[i-1].ts)/1000;if(dt>0&&dt<=10)coveredSeconds+=dt;else if(dt>10)gaps++;}
- const first=samples[0].ts,last=samples.at(-1).ts;
- return {sessionId:session.id,source:"Bluetooth Heart Rate Profile",device:liveDevice?.name||'HR sensor',startedAt:new Date(first).toISOString(),endedAt:new Date(last).toISOString(),
-   durationSeconds:Math.round((last-first)/1000),summary,coverageSeconds:Math.round(coveredSeconds),gapCount:gaps,
-   windowStart:new Date(start).toISOString(),windowEnd:new Date(end).toISOString(),status:'recorded-samples',points:samples};
+ const captured=summarizeWorkoutCapture(points,start,end);
+ if(!captured)return null;
+ return {...captured,sessionId:session.id,source:"Bluetooth Heart Rate Profile",device:liveDevice?.name||'HR sensor',status:'recorded-samples'};
 }
 function draft(){try{return JSON.parse(stored('vantage-current-session')||'null');}catch{return null;}}
 function checkpoint(force=false){
