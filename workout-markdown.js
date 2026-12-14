@@ -358,6 +358,7 @@ export function createWorkoutMarkdown({ session, sessions = [], vitals = null, r
     media.forEach(item => lines.push(`| ${escapeTable(item.archivePath || item.file)} | ${escapeTable(item.sourceRole)} | ${escapeTable(item.photoType)} | ${escapeTable(item.linkedExerciseName || '—')} | ${item.userAttachedThisSession ? 'Yes' : 'No — reference'} | ${escapeTable(item.caption || item.note || '')} |`));
   } else lines.push('No media was included in this export.');
 
+  if(session.evidenceReviewGaps?.length){lines.push('', '## Unresolved structured evidence', '');for(const gap of session.evidenceReviewGaps)lines.push('- '+safe(gap.name)+': '+safe(gap.message));}
   lines.push('', '## Completed exercises', '');
   const comparisons = [];
   (session.exercises || []).forEach(exercise => {
@@ -433,6 +434,7 @@ export function createWorkoutMarkdown({ session, sessions = [], vitals = null, r
       validationWarnings: readiness?.validationWarnings || [], importedReview: session.strengthAnalysis?.readinessReview || null
     },
     workoutHrSummary: session.workoutHrSummary || null,
+    evidenceReviewGaps: session.evidenceReviewGaps || [],
     workoutHrCaptureStatus: session.noopLiveHrCaptureStatus || (session.noopLiveHr?.summary?.count ? 'recorded-samples' : 'not-recorded'),
     noopLiveHr: session.noopLiveHr ? Object.fromEntries(Object.entries(session.noopLiveHr).filter(([key])=>key!=='points')) : null,
     noopSyncedHr: session.noopSyncedHr || null,
