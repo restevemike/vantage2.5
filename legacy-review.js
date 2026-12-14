@@ -82,16 +82,45 @@ export function legacyMarkdown(result){
   for(const m of result.metrics)lines.push('| '+m.label+' | '+rowText(m,'previous')+' | '+rowText(m,'current')+' | '+(m.change>0?'+':'')+display(m.change,m.digits)+' | '+m.previous.count+' / '+m.current.count+' |');
   lines.push('','Training totals use recorded completed sessions only. Nutrition and vital averages use logged days only; nutrition completeness is not established. Historic targets are used only when saved in imported daily data. Differences are descriptive, not causal. Missing values are not zero.');return lines.join('\n')+'\n';
 }
-let settings={mode:'week',start:'',end:''};
+// Plot actual calendar days, breaking lines at missing observations.
+export function legacyTrendSeries(days,key){
+  return days.map(d=>({date:d.date,value:number(d.values[key])}));
+}
+function graphHtml(r,key){
+ const m=r.metrics.find(x=>x.key===key)||r.metrics[0];
+ const points=legacyTrendSeries([...r.previousDays,...r.currentDays],m.key);
+ const recorded=points.filter(p=>p.value!=null);
+ if(!recorded.length)return '<p class="medical-note">No recorded values in either period for '+enc(m.label)+'.</p>';
+ const lo=Math.min(...recorded.map(p=>p.value)),hi=Math.max(...recorded.map(p=>p.value));
+ const pad=lo===hi?Math.max(1,Math.abs(lo)*.05):(hi-lo)*.1;
+ const min=lo-pad,max=hi+pad;
+ const left=64,right=680,top=20,bottom=210;
+ const x=i=>left+i*(right-left)/Math.max(1,points.length-1);
+ const y=v=>bottom-(v-min)/(max-min)*(bottom-top);
+ const boundary=(x(r.length-1)+x(r.length))/2;
+ const lines=points.map((p,i)=>i>0&&p.value!=null&&points[i-1].value!=null&&i!==r.length?'<line x1="'+x(i-1)+'" y1="'+y(points[i-1].value)+'" x2="'+x(i)+'" y2="'+y(p.value)+'" stroke="'+(i<r.length?'#9ca2a6':'#59a8ff')+'" stroke-width="2.5"/>':'').join('');
+ const dots=points.map((p,i)=>p.value==null?'':'<circle cx="'+x(i)+'" cy="'+y(p.value)+'" r="'+(points.length>180?1.5:3.5)+'" fill="'+(i<r.length?'#9ca2a6':'#59a8ff')+'"><title>'+enc(p.date+' · '+display(p.value,m.digits)+' '+m.unit)+'</title></circle>').join('');
+ const grid=Array.from({length:5},(_,i)=>{const v=min+(max-min)*i/4;return '<line x1="'+left+'" y1="'+y(v)+'" x2="'+right+'" y2="'+y(v)+'" stroke="#3e454a" stroke-dasharray="3 4"/><text x="57" y="'+(y(v)+4)+'" text-anchor="end" fill="currentColor" font-size="12">'+enc(display(v,m.digits))+'</text>';}).join('');
+ const ticks=[...new Set([0,Math.floor((r.length-1)/2),r.length-1,r.length,Math.floor((points.length+r.length-1)/2),points.length-1])].filter((i,j,a)=>j===0||i-a[j-1]>=Math.max(1,Math.floor(points.length/6))||i===points.length-1);
+ const labels=ticks.map((i,j)=>'<text x="'+x(i)+'" y="'+(230+(j%2)*15)+'" fill="currentColor" font-size="11" text-anchor="'+(i===0?'start':i===points.length-1?'end':'middle')+'">'+enc(points[i].date.slice(5))+'</text>').join('');
+ return '<h4>'+enc(m.label)+' '+enc(m.unit?'('+m.unit+')':'')+'</h4><p class="medical-note"><span style="color:#9ca2a6">● Previous</span> · <span style="color:#59a8ff">● Selected</span> · Missing days are gaps, not zero.</p><div class="legacy-graph"><svg viewBox="0 0 700 260" role="img" aria-label="'+enc(m.label+' across both date ranges')+'">'+grid+'<line x1="'+boundary+'" x2="'+boundary+'" y1="20" y2="210" stroke="#f6b94a" stroke-dasharray="5 5"/>'+lines+dots+labels+'</svg></div><label>Inspect date<input type="range" id="legacyGraphDay" min="0" max="'+(points.length-1)+'" value="'+(points.length-1)+'" step="1"></label><p id="legacyGraphValue" class="medical-note" aria-live="polite"></p><p class="medical-note">'+recorded.length+' / '+points.length+' dates have readings. Calendar-day axis; no interpolation.</p>';
+}
+
+let settings={mode:'week',start:'',end:'',view:'text',metric:'hrv'};
 export function renderLegacy(state,today,download){
   const host=document.querySelector('#legacyPanel');
   if(!host)return;
   if(!settings.end)settings.end=today;
   if(!settings.start)settings.start=iso(stamp(settings.end)-6*DAY);
-  host.innerHTML='<div class="panel-heading"><div><p class="eyebrow">VANTAGE · Legacy</p><h3>Training, nutrition &amp; vitals over time</h3></div></div><div class="form-grid"><label>Comparison period<select id="legacyMode"><option value="day">Day by day</option><option value="week">Week · 7 days</option><option value="month">Month · 30 days</option><option value="period">Custom period</option></select></label><label>End date<input id="legacyEnd" type="date"></label><label id="legacyStartLabel">Start date<input id="legacyStart" type="date"></label></div><div id="legacyResult" aria-live="polite"></div>';
+  host.innerHTML='<div class="panel-heading"><div><p class="eyebrow">VANTAGE · Legacy</p><h3>Training, nutrition &amp; vitals over time</h3></div></div><div class="form-grid"><label>Comparison period<select id="legacyMode"><option value="day">Day by day</option><option value="week">Week · 7 days</option><option value="month">Month · 30 days</option><option value="period">Custom period</option></select></label><label>End date<input id="legacyEnd" type="date"></label><label id="legacyStartLabel">Start date<input id="legacyStart" type="date"></label></div><fieldset class="phase-scope-options legacy-view-options"><legend>Display</legend><label><input type="radio" name="legacyView" value="text">Text / tables</label><label><input type="radio" name="legacyView" value="graph">Graph / timeline</label></fieldset><label id="legacyMetricLabel" hidden>Metric<select id="legacyMetric"></select></label><div id="legacyResult" aria-live="polite"></div>';
   const get=id=>host.querySelector('#'+id);
   get('legacyMode').value=settings.mode;get('legacyEnd').value=settings.end;get('legacyEnd').max=today;get('legacyStart').value=settings.start;get('legacyStart').max=today;
+  get('legacyMetric').innerHTML=['Training','Nutrition','Vitals'].map(g=>'<optgroup label="'+g+'">'+legacyMetrics.filter(m=>m[0]===g).map(m=>'<option value="'+enc(m[2])+'">'+enc(m[1])+'</option>').join('')+'</optgroup>').join('');
+  get('legacyMetric').value=settings.metric;
+  host.querySelectorAll('input[name="legacyView"]').forEach(el=>{el.checked=el.value===settings.view;el.onchange=()=>{if(el.checked){settings.view=el.value;draw();}};});
+  get('legacyMetric').onchange=e=>{settings.metric=e.target.value;draw();};
   function draw(){
+    get('legacyMetricLabel').hidden=settings.view!=='graph';
     get('legacyStartLabel').hidden=settings.mode!=='period';
     const target=get('legacyResult');
     try{
@@ -99,7 +128,9 @@ export function renderLegacy(state,today,download){
       const r=buildLegacyComparison({...state,...settings});
       const groups=['Training','Nutrition','Vitals'].map(g=>'<h4>'+g+'</h4><div class="legacy-scroll"><table class="legacy-table"><thead><tr><th>Metric</th><th>Previous</th><th>Selected</th><th>Change</th></tr></thead><tbody>'+r.metrics.filter(m=>m.group===g).map(m=>'<tr><th scope="row">'+enc(m.label)+(m.method==='mean'?' <small>(avg)</small>':'')+'</th><td>'+enc(rowText(m,'previous'))+'<small>'+m.previous.count+'/'+r.length+' days</small></td><td>'+enc(rowText(m,'current'))+'<small>'+m.current.count+'/'+r.length+' days</small></td><td>'+enc((m.change>0?'+':'')+display(m.change,m.digits))+'</td></tr>').join('')+'</tbody></table></div>').join('');
       const daily=r.currentDays.slice().reverse().map(d=>'<details class="legacy-day"><summary>'+enc(d.date)+' · '+enc(d.training)+'</summary><p class="medical-note">'+enc(d.nutrition)+' · '+enc(d.vitals)+'</p><div class="legacy-day-grid">'+r.metrics.filter(m=>d.values[m.key]!=null).map(m=>'<div><small>'+enc(m.label)+'</small><strong>'+enc(display(d.values[m.key],m.digits)+' '+m.unit)+'</strong></div>').join('')+'</div></details>').join('');
-      target.innerHTML='<p class="medical-note">Selected: '+r.current.start+' to '+r.current.end+'<br>Previous: '+r.previous.start+' to '+r.previous.end+'. Equal-length periods.</p>'+groups+'<p class="medical-note">Averages use recorded days, not zero-filled dates. Training totals cover recorded completed sessions only. Nutrition logs may be partial. Target differences use saved daily targets only; historical targets not saved remain unknown. Vitals are recorded observations, not proof of cause or diagnosis.</p><details class="legacy-breakdown"><summary>Daily breakdown · '+r.length+' days</summary>'+daily+'</details><button id="legacyExport" class="button button-ghost button-wide" type="button">Download Legacy comparison (.md)</button>';
+      target.innerHTML='<p class="medical-note">Selected: '+r.current.start+' to '+r.current.end+'<br>Previous: '+r.previous.start+' to '+r.previous.end+'. Equal-length periods.</p>'+(settings.view==='graph'?graphHtml(r,settings.metric):groups)+'<p class="medical-note">Averages use recorded days, not zero-filled dates. Training totals cover recorded completed sessions only. Nutrition logs may be partial. Target differences use saved daily targets only; historical targets not saved remain unknown. Vitals are recorded observations, not proof of cause or diagnosis.</p><details class="legacy-breakdown"><summary>Daily breakdown · '+r.length+' days</summary>'+daily+'</details><button id="legacyExport" class="button button-ghost button-wide" type="button">Download Legacy comparison (.md)</button>';
+      const slider=get('legacyGraphDay');
+      if(slider){const days=[...r.previousDays,...r.currentDays],m=r.metrics.find(x=>x.key===settings.metric);const inspect=()=>{const d=days[Number(slider.value)];get('legacyGraphValue').textContent=d.date+' · '+m.label+': '+(d.values[m.key]==null?'Not recorded':display(d.values[m.key],m.digits)+' '+m.unit)+' · '+d.training;};slider.oninput=inspect;inspect();}
       get('legacyExport').onclick=()=>download(legacyMarkdown(r),'VANTAGE_Legacy_'+r.current.end+'.md','text/markdown;charset=utf-8');
     }catch(e){target.textContent=e.message||'Unable to compare the dates.';}
   }
