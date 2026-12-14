@@ -337,6 +337,12 @@ export function createWorkoutMarkdown({ session, sessions = [], vitals = null, r
   } else lines.push('No blood-pressure readings were linked to this workout.');
 
   lines.push('', '## Workout HR summary', '', ...hrSummaryLines(session.workoutHrSummary, media, session.workoutHrEvidence || session.strengthAnalysis?.workoutHrSummary || null));
+  const live=session.noopLiveHr;
+  const synced=session.noopSyncedHr;
+  lines.push('', '### Automatic strap evidence', '- **Capture status:** '+safe(session.noopLiveHrCaptureStatus || (live?.summary?.count?'recorded-samples':'not-recorded')));
+  if(live?.summary?.count)lines.push('- **Bluetooth samples:** '+live.summary.count+' · mean '+safe(live.summary.average)+' bpm · peak '+safe(live.summary.peak)+' bpm · minimum '+safe(live.summary.minimum)+' bpm', '- **Observed coverage:** '+safe(live.coverageSeconds)+' seconds; gaps '+safe(live.gapCount), '- **Sample timestamps:** '+safe(live.startedAt)+' to '+safe(live.endedAt));
+  if(synced?.count)lines.push('- **Delayed NOOP samples:** '+synced.count+' · mean '+safe(synced.avgHr)+' bpm · peak '+safe(synced.peakHr)+' bpm · minimum '+safe(synced.minHr)+' bpm');
+  lines.push('- Sources remain separate. BLE cannot supply proprietary strain, energy or device zones. Missing values are not zero.');
   const hrDurationEvidence = session.workoutHrEvidence || session.strengthAnalysis?.workoutHrSummary || {};
   lines.push('', '## Duration sources', '', `- **App session:** ${safe(localIso(session.startedAt))} to ${safe(localIso(session.completedAt))}`, `- **Strap screenshot time range:** ${safe(hrDurationEvidence.timeRange)}`, `- **NOOP displayed duration:** ${hrDurationEvidence.durationMinutesDisplayed ?? hrDurationEvidence.durationMinutes ?? 'Not recorded'} min`, `- **Duration derived from NOOP time range:** ${hrDurationEvidence.durationMinutesFromTimeRange ?? 'Not recorded'} min`, '- **Resolution:** Preserve every duration source separately; do not overwrite the displayed duration with time-range arithmetic or app boundaries.');
 
@@ -352,6 +358,7 @@ export function createWorkoutMarkdown({ session, sessions = [], vitals = null, r
     media.forEach(item => lines.push(`| ${escapeTable(item.archivePath || item.file)} | ${escapeTable(item.sourceRole)} | ${escapeTable(item.photoType)} | ${escapeTable(item.linkedExerciseName || '—')} | ${item.userAttachedThisSession ? 'Yes' : 'No — reference'} | ${escapeTable(item.caption || item.note || '')} |`));
   } else lines.push('No media was included in this export.');
 
+  if(session.evidenceReviewGaps?.length){lines.push('', '## Unresolved structured evidence', '');for(const gap of session.evidenceReviewGaps)lines.push('- '+safe(gap.name)+': '+safe(gap.message));}
   lines.push('', '## Completed exercises', '');
   const comparisons = [];
   (session.exercises || []).forEach(exercise => {
@@ -427,6 +434,10 @@ export function createWorkoutMarkdown({ session, sessions = [], vitals = null, r
       validationWarnings: readiness?.validationWarnings || [], importedReview: session.strengthAnalysis?.readinessReview || null
     },
     workoutHrSummary: session.workoutHrSummary || null,
+    evidenceReviewGaps: session.evidenceReviewGaps || [],
+    workoutHrCaptureStatus: session.noopLiveHrCaptureStatus || (session.noopLiveHr?.summary?.count ? 'recorded-samples' : 'not-recorded'),
+    noopLiveHr: session.noopLiveHr ? Object.fromEntries(Object.entries(session.noopLiveHr).filter(([key])=>key!=='points')) : null,
+    noopSyncedHr: session.noopSyncedHr || null,
     workoutHrEvidence: session.workoutHrEvidence || session.strengthAnalysis?.workoutHrSummary || null,
     durationSources: { appSession: { startedAtUtc: session.startedAt, completedAtUtc: session.completedAt, startedAtLocal: localIso(session.startedAt), completedAtLocal: localIso(session.completedAt) }, strapHrScreenshot: session.workoutHrEvidence || session.strengthAnalysis?.workoutHrSummary || null, resolution: 'Preserve both. Do not overwrite app timestamps with screenshot time.' },
     bloodPressureReadings: bpRows,

@@ -98,10 +98,45 @@ async function preprocessImage(blob) {
   return new Promise(resolve => canvas.toBlob(resolve, 'image/png', 0.95));
 }
 
-export async function runExperimentalOcr(blob, { onProgress = () => {}, deviceMode = false } = {}) {
+// A device display is not ordinary text: enlarge it, normalise contrast and
+// try both polarities without altering the original image or stored values.
+async function deviceDisplayImage(blob,{crop=null,binary=false,invert=false}={}){
+  const bitmap=await imageBitmapFromBlob(blob);
+  const w=bitmap.width||bitmap.naturalWidth,h=bitmap.height||bitmap.naturalHeight;
+  const x=crop?Math.max(0,Math.floor(crop.x*w)):0,y=crop?Math.max(0,Math.floor(crop.y*h)):0;
+  const sw=crop?Math.min(w-x,Math.ceil(crop.w*w)):w,sh=crop?Math.min(h-y,Math.ceil(crop.h*h)):h;
+  if(sw<4||sh<4){bitmap.close?.();throw Error('Select a larger reading area.');}
+  const scale=Math.min(5,1800/sw,2100/sh);
+  const width=Math.max(1,Math.round(sw*scale)),height=Math.max(1,Math.round(sh*scale));
+  const canvas=document.createElement('canvas');canvas.width=width+48;canvas.height=height+48;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(bitmap,x,y,sw,sh,24,24,width,height);bitmap.close?.();
+  const image=ctx.getImageData(24,24,width,height),data=image.data,hist=new Uint32Array(256);
+  for(let i=0;i<data.length;i+=4){const v=Math.round(.2126*data[i]+.7152*data[i+1]+.0722*data[i+2]);hist[v]++;data[i]=data[i+1]=data[i+2]=v;}
+  const count=width*height;
+  let low=0,high=255,acc=0;
+  for(let i=0;i<256;i++){acc+=hist[i];if(acc>=count*.02){low=i;break;}}
+  acc=0;for(let i=255;i>=0;i--){acc+=hist[i];if(acc>=count*.02){high=i;break;}}
+  let total=0;for(let i=0;i<256;i++)total+=i*hist[i];
+  let best=-1,threshold=127,weight=0,sum=0;
+  for(let i=0;i<256;i++){weight+=hist[i];sum+=i*hist[i];if(!weight||weight===count)continue;const delta=sum/weight-(total-sum)/(count-weight);const score=weight*(count-weight)*delta*delta;if(score>best){best=score;threshold=i;}}
+  for(let i=0;i<data.length;i+=4){
+    let v=binary?(data[i]<=threshold?0:255):Math.max(0,Math.min(255,Math.round(255*(data[i]-low)/Math.max(1,high-low))));
+    if(invert)v=255-v;data[i]=data[i+1]=data[i+2]=v;
+  }
+  ctx.putImageData(image,24,24);
+  return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Display image preparation failed.')),'image/png'));
+}
+async function recogniseWithTimeout(worker,image,timeout=30000){
+  let timer;
+  try{return await Promise.race([worker.recognize(image),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('OCR recognition timed out. Try selecting just the display digits.')),timeout);})]);}
+  finally{clearTimeout(timer);}
+}
+export async function runExperimentalOcr(blob, { onProgress = () => {}, deviceMode = false, numericCrop = null } = {}) {
   if (!(blob instanceof Blob)) throw new Error('No valid image was supplied to OCR.');
   onProgress({status:'Preparing image',progress:0.02});
-  const prepared = await preprocessImage(blob);
+  const prepared = numericCrop ? await deviceDisplayImage(blob,{crop:numericCrop}) : await preprocessImage(blob);
   if (!prepared) throw new Error('Image preprocessing failed; try a PNG or JPEG screenshot.');
   const Tesseract = await getTesseract();
   onProgress({status:'Loading English OCR model',progress:0.05});
@@ -126,28 +161,32 @@ export async function runExperimentalOcr(blob, { onProgress = () => {}, deviceMo
   try {
     await worker.setParameters({preserve_interword_spaces:'1'});
     if(!deviceMode) {
-      const result=await worker.recognize(prepared);
+      const result=await recogniseWithTimeout(worker,prepared);
       return {text:result?.data?.text||'',confidence:Number(result?.data?.confidence||0)};
     }
-    // Scale and BP monitor screens vary wildly: keep the original image (including
-    // digit colour/contrast), then try the higher contrast version with sparse text mode.
-    try { await worker.setParameters({tessedit_pageseg_mode:'6'}); } catch {/* browser model default */ }
-    onProgress({status:'Reading original device screen',progress:0.18});
-    const original=await worker.recognize(blob);
-    const candidates=[{text:original?.data?.text||'',confidence:Number(original?.data?.confidence||0)}];
-    try {
-      await worker.setParameters({tessedit_pageseg_mode:'11'});
-      onProgress({status:'Checking alternate contrast and layout',progress:0.72});
-      const enhanced=await worker.recognize(prepared);
-      candidates.push({text:enhanced?.data?.text||'',confidence:Number(enhanced?.data?.confidence||0)});
-    }catch(error){
-      // Preserve first pass if the optional second pass is unsupported or fails.
-      onProgress({status:'Using original-image OCR result',progress:0.96});
+    const candidates=[];
+    const passes=numericCrop?[
+      ['Selected digits',prepared,'7'],['Selected high contrast',()=>deviceDisplayImage(blob,{crop:numericCrop,binary:true}),'7'],['Selected inverted',()=>deviceDisplayImage(blob,{crop:numericCrop,binary:true,invert:true}),'7']
+    ]:[
+      ['Original display',blob,'6'],['Enhanced sparse text',prepared,'11'],['High contrast display',()=>deviceDisplayImage(blob,{binary:true}),'6'],['Inverted display',()=>deviceDisplayImage(blob,{binary:true,invert:true}),'11']
+    ];
+    if(numericCrop)await worker.setParameters({tessedit_char_whitelist:'0123456789.,'});
+    let lastError=null;
+    for(let i=0;i<passes.length;i++){
+      const [label,input,mode]=passes[i];
+      try{
+        await worker.setParameters({tessedit_pageseg_mode:mode});
+        onProgress({status:label,progress:(i+.5)/passes.length});
+        const image=typeof input==='function'?await input():input;
+        const result=await recogniseWithTimeout(worker,image);
+        candidates.push({pass:label,text:result?.data?.text||'',confidence:Number(result?.data?.confidence||0)});
+      }catch(error){lastError=error;if(/timed out/i.test(String(error?.message)))break;}
     }
+    if(!candidates.length)throw lastError||Error('No OCR result.');
     const best=[...candidates].sort((a,b)=>b.confidence-a.confidence)[0];
     return {...best,candidates};
   } finally {
-    await worker.terminate();
+    try{await worker.terminate();}catch{/* worker may have stopped on timeout */}
   }
 }
 

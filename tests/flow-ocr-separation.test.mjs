@@ -23,6 +23,8 @@ test("confirmed fields get a green visual marker, but are not silently saved",as
 test("device image recognition tries both original and contrasted sources",async()=>{
  const engine=await readFile(new URL("../ocr-engine.js",import.meta.url),"utf8");
  assert.match(engine,/deviceMode = false/);
- assert.match(engine,/recognize\(blob\)/);
- assert.match(engine,/recognize\(prepared\)/);
+ assert.match(engine,/\['Original display',blob,'6'\]/);
+ assert.match(engine,/\['Enhanced sparse text',prepared,'11'\]/);
+ assert.match(engine,/recogniseWithTimeout\(worker,image\)/);
+ assert.match(engine,/High contrast display/);
 });

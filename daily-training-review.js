@@ -21,6 +21,8 @@ function vitalsEvidence(session,day){
 }
 function hr(session){
  if(!session)return {};
+ const live=session.noopLiveHr;
+ if(live?.summary?.count)return {avg:finite(live.summary.average),peak:finite(live.summary.peak),source:'Live Bluetooth · '+live.summary.count+' samples; coverage '+(live.coverageSeconds??'unknown')+'s'};
  const n=session.noopSyncedHr;
  if(n?.source==='NOOP self-hosted push')return {avg:finite(n.avgHr),peak:finite(n.peakHr),source:'NOOP delayed sync'};
  const h=session.workoutHrSummary;

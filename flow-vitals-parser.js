@@ -138,3 +138,17 @@ export function parseVitalsScreenText(input, kind = "scales") {
   }
   throw new Error("Choose scales or blood pressure before analysing a screenshot.");
 }
+
+// A crop has a user-chosen field and explicit scale unit. Never infer a decimal point.
+export function parseCroppedDisplayCandidates(candidates,field,unit='kg'){
+ const range={weight:[20,400],systolic:[50,260],diastolic:[30,180],pulse:[20,220]}[field];
+ if(!range)return [];
+ const out=[];
+ for(const c of candidates||[]){
+   const clean=String(c.text||'').trim().replace(',','.');
+   if(!(field==='weight'?/^\d{2,3}(?:\.\d{1,2})?$/:/^\d{2,3}$/).test(clean))continue;
+   let reading=Number(clean);if(field==='weight'&&unit==='lb')reading/=2.2046226218;
+   if(reading>=range[0]&&reading<=range[1])out.push(Math.round(reading*100)/100);
+ }
+ return [...new Set(out)];
+}

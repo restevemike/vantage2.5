@@ -124,6 +124,8 @@ function init(){
     if(!s||s.id!==event.detail?.sessionId)return;
     view(event.detail.summary,"NOOP HR linked to the active workout (synced records, not live streaming).");
   });
+  window.addEventListener("vantage-workout-completed",()=>{setTimeout(()=>void refresh(true),1500);});
+  window.addEventListener("vantage-workout-started",()=>void refresh(true));
   setInterval(()=>{if(document.visibilityState==="visible")void refresh();},180000);
   setTimeout(()=>void refresh(),2500);
 }

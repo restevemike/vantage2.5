@@ -26,3 +26,17 @@ export function reviewFreshness(review,now=Date.now()){
  if(!Number.isFinite(end))return "Unknown source date";
  return end<now-36*60*60*1000?"Older NOOP daily snapshot":"Latest available NOOP daily snapshot";
 }
+
+// Timestamp-bound evidence. Missing intervals are not treated as observed time.
+export function summarizeWorkoutCapture(points,start,end){
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null;
+ const unique=new Map();
+ for(const p of Array.isArray(points)?points:[])if(Number.isFinite(p.ts)&&p.ts>=start&&p.ts<=end&&Number.isInteger(p.bpm)&&p.bpm>=30&&p.bpm<=250)unique.set(p.ts,p.bpm);
+ const samples=[...unique].sort((a,b)=>a[0]-b[0]).map(([ts,bpm])=>({ts,bpm}));
+ const summary=summarizeHeartRate(samples);
+ if(!summary.count)return null;
+ let coveredSeconds=0,gaps=0;
+ for(let i=1;i<samples.length;i++){const dt=(samples[i].ts-samples[i-1].ts)/1000;if(dt>0&&dt<=10)coveredSeconds+=dt;else if(dt>10)gaps++;}
+ const first=samples[0].ts,last=samples.at(-1).ts;
+ return {startedAt:new Date(first).toISOString(),endedAt:new Date(last).toISOString(),durationSeconds:Math.round((last-first)/1000),summary,coverageSeconds:Math.round(coveredSeconds),gapCount:gaps,windowStart:new Date(start).toISOString(),windowEnd:new Date(end).toISOString(),points:samples};
+}

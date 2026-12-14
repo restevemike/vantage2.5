@@ -1,6 +1,6 @@
 import {cloudAuthenticatedClient,cloudConfig} from "./cloud-sync.js?v=1.6.1";
 import * as db from "./db.js?v=1.6.1";
-import {decodeHeartRateMeasurement,heartRateZone,summarizeHeartRate} from "./noop-metrics.js?v=1.6.1";
+import {decodeHeartRateMeasurement,heartRateZone,summarizeHeartRate,summarizeWorkoutCapture} from "./noop-metrics.js?v=1.6.1&rev=autohr1";
 
 // Optional module: failures never interrupt the main VANTAGE application.
 const $=selector=>document.querySelector(selector);
@@ -102,66 +102,120 @@ async function refresh(){
  }catch(e){show("#noopStatus","NOOP data unavailable: "+(e?.message||e)+". Check Cloud sign-in.");}
  finally{refreshing=false;}
 }
+// A workout owns its own timestamped BLE buffer; never attach a different session's data.
+const BUFFER_KEY='vantage-noop-active-hr-v2', DEVICE_KEY='vantage-noop-ble-device';
+let workoutId=null,connecting=false,lastCheckpoint=0,generation=0,lastSampleAt=null;
+let disconnectHandler=null;
+function stored(key){try{return localStorage.getItem(key);}catch{return null;}}
+function store(key,value){try{if(value==null)localStorage.removeItem(key);else localStorage.setItem(key,value);}catch{/* recording may continue in memory */}}
 const elapsed=()=>liveStarted?Math.max(0,Math.round((Date.now()-liveStarted)/1000)):0;
 function renderLive(){
- const summary=summarizeHeartRate(points),bpm=lastBpm===null?"—":String(lastBpm);
+ const summary=summarizeHeartRate(points),fresh=lastSampleAt!=null&&Date.now()-lastSampleAt<15000;
+ const connected=Boolean(liveDevice?.gatt?.connected&&liveCharacteristic);
+ const bpm=fresh&&connected&&lastBpm!==null?String(lastBpm):"—";
  const maxHr=Number($("#noopMaxHr")?.value||0);
  show("#noopLiveBpm",bpm+" bpm");
  show("#noopLiveAvg",value(summary.average)+" bpm");
  show("#noopLivePeak",value(summary.peak)+" bpm");
- show("#noopLiveZone",lastBpm===null?"—":heartRateZone(lastBpm,maxHr));
+ show("#noopLiveZone",fresh&&connected&&lastBpm!==null?heartRateZone(lastBpm,maxHr):"—");
  show("#noopLiveElapsed",liveStarted?Math.floor(elapsed()/60)+"m "+elapsed()%60+"s":"—");
- show("#noopWorkoutStatus",liveStarted?"Live HR "+bpm+" bpm · "+heartRateZone(lastBpm,maxHr):
-   "No live HR sensor connected. Open the NOOP tab to connect.");
+ show("#noopWorkoutStatus",workoutId?(connected&&fresh?"Recording workout HR · "+bpm+" bpm · "+summary.count+" samples":
+   "Workout HR: "+(connecting?"connecting":connected?"waiting for broadcast":"not connected")+" · "+summary.count+" saved samples. Enable WHOOP HR Broadcast and connect if needed."):
+   connected?"Sensor connected · start a workout to record automatically.":"No workout HR recording · pair your broadcasting strap once.");
+}
+export function workoutHrSnapshot(session,end=Date.now()){
+ if(!session?.id||workoutId!==session.id)return null;
+ const start=Date.parse(session.startedAt);
+ if(!Number.isFinite(start)||end<start)return null;
+ const captured=summarizeWorkoutCapture(points,start,end);
+ if(!captured)return null;
+ return {...captured,sessionId:session.id,source:"Bluetooth Heart Rate Profile",device:liveDevice?.name||'HR sensor',status:'recorded-samples'};
+}
+function draft(){try{return JSON.parse(stored('vantage-current-session')||'null');}catch{return null;}}
+function checkpoint(force=false){
+ if(!workoutId||(!force&&Date.now()-lastCheckpoint<15000))return;
+ const s=draft();if(s?.id!==workoutId)return;
+ lastCheckpoint=Date.now();
+ store(BUFFER_KEY,JSON.stringify({sessionId:workoutId,points,device:liveDevice?.name||null}));
+ const record=workoutHrSnapshot(s);
+ if(record){const {points:raw,...summary}=record;window.dispatchEvent(new CustomEvent('vantage-noop-live-summary',{detail:summary}));}
 }
 function onHeartRate(event){
  const bpm=decodeHeartRateMeasurement(event.target?.value);
  if(bpm===null)return;
- lastBpm=bpm;points.push({ts:Date.now(),bpm});
- if(points.length>12000)points=points.slice(-12000);
+ lastBpm=bpm;lastSampleAt=Date.now();
+ if(liveStarted){points.push({ts:lastSampleAt,bpm});if(points.length>30000)points=points.slice(-30000);checkpoint();}
  renderLive();
 }
-async function connect(){
+async function attachDevice(device,token){
+ if(token!==generation)return false;
+ if(liveCharacteristic&&liveDevice===device&&device.gatt?.connected)return true;
+ if(liveCharacteristic){try{liveCharacteristic.removeEventListener('characteristicvaluechanged',onHeartRate);}catch{}liveCharacteristic=null;}
+ if(liveDevice&&liveDevice!==device){try{if(disconnectHandler)liveDevice.removeEventListener('gattserverdisconnected',disconnectHandler);liveDevice.gatt?.disconnect();}catch{}}
+ liveDevice=device;
+ if(disconnectHandler)device.removeEventListener('gattserverdisconnected',disconnectHandler);
+ disconnectHandler=()=>{if(liveDevice!==device)return;liveCharacteristic=null;lastBpm=null;lastSampleAt=null;checkpoint(true);renderLive();show('#noopLiveStatus','Disconnected; workout samples kept. VANTAGE will retry while open.');};
+ device.addEventListener('gattserverdisconnected',disconnectHandler);
+ const server=device.gatt.connected?device.gatt:await device.gatt.connect();
+ const service=await server.getPrimaryService('heart_rate');
+ const characteristic=await service.getCharacteristic('heart_rate_measurement');
+ if(token!==generation){try{device.gatt.disconnect();}catch{}return false;}
+ liveCharacteristic=characteristic;
+ characteristic.addEventListener('characteristicvaluechanged',onHeartRate);
+ await characteristic.startNotifications();
+ store(DEVICE_KEY,device.id);
+ show('#noopLiveStatus','Connected to '+(device.name||'heart-rate strap')+'. Workout recording is automatic after pairing.');
+ return true;
+}
+async function connect({prompt=true}={}){
+ if(connecting)return;
+ connecting=true;renderLive();const token=generation;
  try{
-  if(!navigator.bluetooth)throw new Error("Web Bluetooth is unavailable; use Android Chrome.");
-  if(liveStarted)throw new Error("Already recording. Stop first.");
-  show("#noopLiveStatus","Select your WHOOP/HR sensor in the Bluetooth chooser.");
-  liveDevice=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:["heart_rate"]});
-  const server=await liveDevice.gatt.connect();
-  const service=await server.getPrimaryService("heart_rate");
-  liveCharacteristic=await service.getCharacteristic("heart_rate_measurement");
-  liveCharacteristic.addEventListener("characteristicvaluechanged",onHeartRate);
-  await liveCharacteristic.startNotifications();
-  points=[];lastBpm=null;liveStarted=Date.now();renderLive();
-  show("#noopLiveStatus","Connected to "+(liveDevice.name||"heart-rate strap")+". Live recording.");
-  liveDevice.addEventListener("gattserverdisconnected",()=>{
-   show("#noopLiveStatus","Bluetooth disconnected. Save your recorded session with Stop and save.");
-  });
- }catch(e){show("#noopLiveStatus","Bluetooth connection: "+(e?.message||e));}
+  if(!navigator.bluetooth)throw new Error('Web Bluetooth unavailable; open the installed app in Android Chrome.');
+  let device=liveDevice;
+  if(prompt){show('#noopLiveStatus','Select the WHOOP broadcasting heart rate.');device=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}],optionalServices:['heart_rate']});}
+  else if(!device){
+    const devices=typeof navigator.bluetooth.getDevices==='function'?await navigator.bluetooth.getDevices():[];
+    const preferred=stored(DEVICE_KEY);device=devices.find(d=>d.id===preferred)||null;
+    if(!device){show('#noopLiveStatus','Pair your strap once with Connect strap; automatic reconnect depends on browser permission.');return;}
+  }
+  if(token!==generation)return;
+  if(!liveStarted&&!workoutId){liveStarted=Date.now();points=[];}
+  await attachDevice(device,token);
+ }catch(e){show('#noopLiveStatus','Bluetooth connection: '+(e?.message||e));}
+ finally{connecting=false;renderLive();}
+}
+export function beginWorkoutCapture(session){
+ if(!session?.id||session.completedAt)return;
+ if(workoutId!==session.id){
+  generation++;workoutId=session.id;liveStarted=Date.parse(session.startedAt)||Date.now();points=[];lastCheckpoint=0;
+  try{const old=JSON.parse(stored(BUFFER_KEY)||'null');if(old?.sessionId===session.id&&Array.isArray(old.points))points=old.points.filter(p=>Number.isFinite(p.ts)&&p.ts>=liveStarted&&Number.isFinite(p.bpm));}catch{}
+  lastBpm=null;lastSampleAt=null;checkpoint(true);
+ }
+ renderLive();void connect({prompt:false});
+}
+export function endWorkoutCapture(sessionId){
+ if(workoutId!==sessionId)return;
+ generation++;workoutId=null;liveStarted=null;points=[];lastBpm=null;lastSampleAt=null;store(BUFFER_KEY,null);
+ // Keep pairing permission; stop recording, disconnect to release the strap.
+ const characteristic=liveCharacteristic;liveCharacteristic=null;
+ try{characteristic?.removeEventListener('characteristicvaluechanged',onHeartRate);}catch{}
+ try{liveDevice?.gatt?.disconnect();}catch{}
+ renderLive();
 }
 async function stop(){
- if(!liveStarted){show("#noopLiveStatus","No active recording.");return;}
+ if(!liveStarted){show('#noopLiveStatus','No active recording.');return;}
+ const session=draft();
+ if(workoutId&&session?.id===workoutId){
+  checkpoint(true);const record=workoutHrSnapshot(session);
+  // Do not delete the active workout buffer when manually pausing the sensor.
+  try{liveDevice?.gatt?.disconnect();}catch{}show('#noopLiveStatus',record?'Workout samples retained; Finish workout saves them automatically.':'No live samples yet.');
+  return;
+ }
  const summary=summarizeHeartRate(points);
- const record={source:"Bluetooth Heart Rate Profile",device:liveDevice?.name||"HR sensor",
-  startedAt:new Date(liveStarted).toISOString(),endedAt:new Date().toISOString(),
-  durationSeconds:elapsed(),summary,points,reviewed:false};
- try{
-  const draft=JSON.parse(localStorage.getItem("vantage-current-session")||"null");
-  if(draft?.id)record.workoutSessionId=draft.id;
- }catch{/* no active workout */}
- try{
-  await db.put("settings",{key:"noop-live-hr-"+record.startedAt,value:record});
-  window.dispatchEvent(new CustomEvent("vantage-noop-live-summary",{
-   detail:{source:record.source,device:record.device,startedAt:record.startedAt,
-    endedAt:record.endedAt,durationSeconds:record.durationSeconds,summary:record.summary}
-  }));
- }catch(e){show("#noopLiveStatus","Save failed: "+(e?.message||e)+". Do not leave this screen yet.");return;}
- try{await liveCharacteristic?.stopNotifications();}catch{/* already disconnected */}
- try{liveCharacteristic?.removeEventListener("characteristicvaluechanged",onHeartRate);}catch{/* no-op */}
- try{liveDevice?.gatt?.disconnect();}catch{/* no-op */}
- liveStarted=null;liveDevice=null;liveCharacteristic=null;points=[];lastBpm=null;renderLive();
- show("#noopLiveStatus","Saved "+summary.count+" HR samples locally, average "+value(summary.average)+
- " bpm, peak "+value(summary.peak)+" bpm. VANTAGE cloud sync will include the record.");
+ const record={source:'Bluetooth Heart Rate Profile',device:liveDevice?.name||'HR sensor',startedAt:new Date(liveStarted).toISOString(),endedAt:new Date().toISOString(),durationSeconds:elapsed(),summary,points,reviewed:false};
+ try{await db.put('settings',{key:'noop-live-hr-'+record.startedAt,value:record});}catch(e){show('#noopLiveStatus','Save failed: '+(e?.message||e));return;}
+ generation++;liveStarted=null;points=[];lastBpm=null;lastSampleAt=null;try{liveDevice?.gatt?.disconnect();}catch{}renderLive();show('#noopLiveStatus','Saved '+summary.count+' standalone HR samples.');
 }
 function init(){
  if(!$("#noopScreen"))return;
@@ -170,7 +224,11 @@ function init(){
  $("#noopCopyEndpoint").addEventListener("click",()=>copy($("#noopEndpoint").value,"NOOP receiver URL"));
  $("#noopCopyToken").addEventListener("click",()=>copy(tokenOnce||"","NOOP token"));
  $("#noopRefresh").addEventListener("click",refresh);
- $("#noopBleConnect").addEventListener("click",connect);
+ $("#noopBleConnect").addEventListener("click",()=>void connect({prompt:true}));
+ $("#workoutBleConnect")?.addEventListener("click",()=>void connect({prompt:true}));
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){const s=draft();if(s?.id)beginWorkoutCapture(s);}else checkpoint(true);});
+ window.addEventListener("pagehide",()=>checkpoint(true));
+ setInterval(()=>{if(workoutId&&document.visibilityState==="visible"&&!liveDevice?.gatt?.connected)void connect({prompt:false});},20000);
  $("#noopBleStop").addEventListener("click",stop);
  $("#noopMaxHr").addEventListener("input",renderLive);
  $('[data-nav="noop"]')?.addEventListener("click",()=>void refresh());

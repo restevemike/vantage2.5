@@ -29,9 +29,9 @@ test('NOOP code cannot overwrite VANTAGE daily vitals or the manual workout stor
  assert.match(source,/vantage_noop_reviews/);
  assert.match(source,/crypto\.getRandomValues/);
  assert.match(source,/heart_rate_measurement/);
- assert.match(source,/db\.put\("settings"/);
- assert.doesNotMatch(source,/db\.put\("vitals"/);
- assert.doesNotMatch(source,/db\.put\("sessions"/);
+ assert.match(source,/db\.put\(["']settings["']/);
+ assert.doesNotMatch(source,/db\.put\(["']vitals["']/);
+ assert.doesNotMatch(source,/db\.put\(["']sessions["']/);
  assert.doesNotMatch(source,/vantage_cloud_records/);
 });
 test('NOOP separate tab and workout badge are present without replacing normal tabs',async()=>{
@@ -48,14 +48,14 @@ test('NOOP PWA module cached and v1.6.1 app identity preserved',async()=>{
  const files=await Promise.all(['sw.js','manifest.webmanifest','app.js','package.json'].map(
   p=>readFile(new URL('../'+p,import.meta.url),'utf8')));
  const [sw,manifestSource,app,pkg]=files;
- assert.match(sw,/vantage-training-console-v16-9/);
+ assert.match(sw,/vantage-training-console-v17-0/);
  assert.match(sw,/noop-integration-ui\.js/);
  assert.match(sw,/noop-metrics\.js/);
  const manifest=JSON.parse(manifestSource);
  assert.equal(manifest.id,'./vantage-training-console-v133');
  assert.equal(manifest.start_url,'./?pwa=161');
- assert.match(app,/APP_VERSION = '1\.6\.9'/);
- assert.equal(JSON.parse(pkg).version,'1.6.9');
+ assert.match(app,/APP_VERSION = '1\.7\.0'/);
+ assert.equal(JSON.parse(pkg).version,'1.7.0');
 });
 test('NOOP receiver restricts accepted streams and requires independent bearer auth',async()=>{
  const source=await readFile(new URL('../supabase/functions/vantage-noop-push/index.ts',import.meta.url),'utf8');
