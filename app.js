@@ -27,7 +27,7 @@ import { renderTrainingReview, selectTrainingReview } from './daily-training-rev
 
 import { beginWorkoutCapture, workoutHrSnapshot, endWorkoutCapture } from './noop-integration-ui.js?v=1.6.8&rev=autohr1';
 
-const APP_VERSION = '1.6.9';
+const APP_VERSION = '1.7.0';
 let vitalsFormDirty = false;
 let loadedVitalsDate = null;
 // v1.3.10.6 hotfix: removed stale FTMS renderer calls after FTMS UI was removed from normal LISS.
@@ -7896,7 +7896,7 @@ async function init() {
   setInterval(checkForLocalDayChange, 60000);
   window.addEventListener('focus', checkForLocalDayChange);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForLocalDayChange(); });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=1.6.9').catch(console.error);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=1.7.0').catch(console.error);
 }
 
 init().catch(error => {
