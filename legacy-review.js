@@ -46,8 +46,8 @@ function dayRecord(date,sessions,vital,meals,summary,history){
   const macro=dailyMacro(meals,summary);
   const progression=progressionCounts(strength.flatMap(s=>exerciseReview(s,history)));
   const recordedTargets=Object.fromEntries(fields.map(k=>[k,targetNumber(summary?.targets?.[k])]));
-  const hrs=training.map(s=>s.noopSyncedHr).filter(h=>h?.source==='NOOP self-hosted push');
-  const hr=mean(hrs.map(h=>number(h.avgHr)).filter(v=>v!=null));
+  const hrs=training.map(s=>s.noopLiveHr?.summary?.count?number(s.noopLiveHr.summary.average):s.noopSyncedHr?.source==='NOOP self-hosted push'?number(s.noopSyncedHr.avgHr):s.workoutHrSummary?.confirmedAt?number(s.workoutHrSummary.avgHr):null);
+  const hr=mean(hrs.filter(v=>v!=null));
   const values={strengthSessions:hasSession?strength.length:null,cardioSessions:hasSession?cardio.length:null,
     workingSets:hasSession&&!hasUnknownSets?sets.filter(workSet).length:null,
     comparedExercises:progression.compared||null,improvedExercises:progression.compared?progression.improved:null,reducedExercises:progression.compared?progression.reduced:null,
@@ -60,7 +60,7 @@ function dayRecord(date,sessions,vital,meals,summary,history){
     nutrition:meals.length?'Individual meals — completeness unconfirmed':summary?'Imported daily total':'Not logged',vitals:vital?'Recorded vitals':'Not logged'};
 }
 export const legacyMetrics=[
- ['Training','Strength sessions','strengthSessions','',0,'sum'],['Training','Cardio sessions','cardioSessions','',0,'sum'],['Training','Comparable exercise exposures','comparedExercises','',0,'sum'],['Training','Improved exercise exposures','improvedExercises','',0,'sum'],['Training','Reduced exercise exposures','reducedExercises','',0,'sum'],['Training','Classified working sets','workingSets','',0,'sum'],['Training','Recorded training time','trainingMinutes','min',0,'sum'],['Training','Recorded cardio time','cardioMinutes','min',0,'sum'],['Training','Mean daily NOOP workout HR','workoutHr','bpm',0,'mean'],
+ ['Training','Strength sessions','strengthSessions','',0,'sum'],['Training','Cardio sessions','cardioSessions','',0,'sum'],['Training','Comparable exercise exposures','comparedExercises','',0,'sum'],['Training','Improved exercise exposures','improvedExercises','',0,'sum'],['Training','Reduced exercise exposures','reducedExercises','',0,'sum'],['Training','Classified working sets','workingSets','',0,'sum'],['Training','Recorded training time','trainingMinutes','min',0,'sum'],['Training','Recorded cardio time','cardioMinutes','min',0,'sum'],['Training','Mean daily recorded workout HR','workoutHr','bpm',0,'mean'],
  ['Nutrition','Energy intake','calories','kcal',0,'mean'],['Nutrition','Protein','protein','g',1,'mean'],['Nutrition','Carbohydrate','carbs','g',1,'mean'],['Nutrition','Fat','fat','g',1,'mean'],
  ['Nutrition','Energy vs recorded daily target','caloriesDifference','kcal',0,'mean'],['Nutrition','Protein vs recorded daily target','proteinDifference','g',1,'mean'],['Nutrition','Carbs vs recorded daily target','carbsDifference','g',1,'mean'],['Nutrition','Fat vs recorded daily target','fatDifference','g',1,'mean'],
  ['Vitals','HRV','hrv','ms',1,'mean'],['Vitals','Resting HR','restingHr','bpm',1,'mean'],['Vitals','Systolic BP','systolic','mmHg',1,'mean'],['Vitals','Diastolic BP','diastolic','mmHg',1,'mean'],['Vitals','Cuff pulse','pulse','bpm',1,'mean'],['Vitals','Sleep','sleepHours','h',2,'mean'],['Vitals','Recorded recovery score','recovery','%',1,'mean'],['Vitals','Weight','weight','kg',2,'mean'],['Vitals','Respiratory rate','respiratoryRate','/min',1,'mean'],['Vitals','Hydration','dailyHydrationConsumedLitres','L',2,'mean']
